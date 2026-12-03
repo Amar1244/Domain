@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="81.5 42.5 314 314" role="img" aria-label="Hi logo">
+  <rect x="81.5" y="42.5" width="314" height="314" fill="#b9f8a9"/>
+  <path fill="#fcc200" d="M150 137H192V199C205 193 220 188 236 184V137H276V183Q276 190 268 191.500C232 200 192 216 192 239V266H150Z"/>
+  <path fill="#fcc200" d="M235.500 266V227C235.500 218 252 210 276 201V266Z"/>
+  <path fill="#fcc200" d="M287 177H328.500V266H287Z"/>
+  <circle cx="308" cy="146" r="23" fill="#ff6a00"/>
+</svg>
