@@ -45,27 +45,44 @@ function draw() {
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
   context.clearRect(0, 0, size, size);
   const radius = size * .37;
-  for (let ring = 1; ring < 30; ring++) {
-    const latitude = Math.PI * ring / 30;
-    const count = Math.round(96 * Math.sin(latitude));
+  // A small globe needs fewer dots. Dots of similar colour and depth are filled together,
+  // which costs far less than filling them one at a time.
+  const rings = size < 420 ? 24 : 30;
+  const groups = new Map();
+  for (let ring = 1; ring < rings; ring++) {
+    const latitude = Math.PI * ring / rings;
+    const count = Math.round(rings * 3.2 * Math.sin(latitude));
     for (let point = 0; point < count; point++) {
       const longitude = point / count * Math.PI * 2 + angle + ring * .07;
       const depth = Math.sin(latitude) * Math.cos(longitude);
       const x = Math.sin(latitude) * Math.sin(longitude);
       const y = Math.cos(latitude);
-      context.fillStyle = ring % 3 ? '#f4f2f0' : '#ffad86';
-      context.globalAlpha = .1 + (depth + 1) * .34;
-      context.beginPath();
-      context.arc(size / 2 + radius * (x * .95 - y * .31), size / 2 + radius * (x * .31 + y * .95), .8 + (depth + 1) * .55, 0, Math.PI * 2);
-      context.fill();
+      const shade = Math.round((depth + 1) * 4);
+      const key = (ring % 3 ? 0 : 9) + shade;
+      let path = groups.get(key);
+      if (!path) groups.set(key, path = new Path2D());
+      const px = size / 2 + radius * (x * .95 - y * .31);
+      const py = size / 2 + radius * (x * .31 + y * .95);
+      const dot = .8 + shade / 4 * .55;
+      path.moveTo(px + dot, py);
+      path.arc(px, py, dot, 0, Math.PI * 2);
     }
   }
+  groups.forEach((path, key) => {
+    context.fillStyle = key < 9 ? '#f4f2f0' : '#ffad86';
+    context.globalAlpha = .1 + key % 9 / 4 * .34;
+    context.fill(path);
+  });
 }
-function spin() {
-  angle += .0022 + boost;
-  boost *= .93;
-  draw();
+// Redrawn about 30 times a second; the turn is slow enough that more is not visible.
+let drawn = 0;
+function spin(now) {
   frame = seen && !still.matches && !globePaused ? requestAnimationFrame(spin) : 0;
+  if (now - drawn < 30) return;
+  drawn = now;
+  angle += .0044 + boost * 2;
+  boost *= .865;
+  draw();
 }
 function start() { if (!frame && !globePaused) frame = requestAnimationFrame(spin); }
 new IntersectionObserver(entries => { const entry = entries.at(-1); seen = entry.isIntersecting; if (seen) start(); }).observe(globe);
@@ -95,8 +112,8 @@ capabilities.forEach((button, index) => button.addEventListener('click', () => {
   orbits.forEach((orbit, i) => orbit.classList.toggle('lit', i === index));
   find('#cap-title').textContent = button.dataset.cap;
   const image = find('#cap-image');
-  image.srcset = [480, 960].map(width => button.dataset.image.replace('.webp', '-' + width + '.webp') + ' ' + width + 'w').join(', ') + ', ' + button.dataset.image + ' 1672w';
-  image.src = button.dataset.image;
+  image.srcset = [480, 960].map(width => button.dataset.image.replace('.webp', '-' + width + '.webp') + ' ' + width + 'w').join(', ');
+  image.src = button.dataset.image.replace('.webp', '-960.webp');
   image.alt = button.dataset.alt;
   find('#cap-info').textContent = button.dataset.info;
   if (!still.matches) { boost = .09; start(); }
