@@ -1,0 +1,32 @@
+# HiNexus website
+
+Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
+
+## Structure
+
+    dist/               everything that gets published
+      index.html        the home page
+      404.html          page-not-found screen
+      assets/css/       stylesheet
+      assets/js/        demos, capability picker, project brief download
+      assets/images/    photos and illustrations (WebP)
+      favicon.svg
+      robots.txt
+      sitemap.xml
+      _headers          security headers (Cloudflare)
+      _redirects        old page addresses to sections of the home page (Cloudflare)
+    .openai/            hosting settings, publish directory is dist
+
+## Preview locally
+
+    python3 -m http.server 8000 --directory dist
+
+Then open http://localhost:8000. `_headers`, `_redirects` and the 404 page only take effect on the host.
+
+## Publishing
+
+Publish the contents of `dist`. Push to `main` first so the repository matches the live site.
+
+## Known limit
+
+The project brief form downloads a text file to the visitor's computer. It does not send anything to HiNexus.
