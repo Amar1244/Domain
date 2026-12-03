@@ -142,6 +142,10 @@ find('form').addEventListener('submit', event => {
   }
 });
 
+// A service page can link here with its service already chosen.
+const wanted = new URLSearchParams(location.search).get('service');
+if ([...find('#service').options].some(option => option.value === wanted)) find('#service').value = wanted;
+
 // Floating bar: frosted once the page moves, with the current section underlined.
 const bar = find('.bar');
 const menu = [...bar.querySelectorAll('nav a')];

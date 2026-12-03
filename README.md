@@ -7,6 +7,8 @@ Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
     dist/               everything that gets published
       index.html        the home page
       404.html          page-not-found screen
+      website-development/, custom-software/, ai-chatbots-automation/
+                        one page per service; header and footer are repeated in each file
       assets/css/       stylesheet
       assets/js/        demos, capability picker, project brief download
       assets/images/    photos and illustrations (WebP)

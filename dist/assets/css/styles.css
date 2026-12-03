@@ -78,6 +78,26 @@ button:disabled { opacity: .42; cursor: default; }
 /* page not found */
 .not-found { display: grid; align-content: center; min-height: 100svh; padding-block: 9rem 4rem; background: var(--night); color: var(--on-dark); --focus: var(--peach); }
 
+/* service pages */
+.service-hero { padding-block: 9rem clamp(3rem, 6vw, 5rem); background: var(--night); color: var(--on-dark); --focus: var(--peach); }
+.service-hero h1 { font-size: clamp(2rem, 3.8vw, 3.4rem); }
+.service-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 5vw, 5rem); align-items: center; }
+.service-hero img { width: 100%; height: auto; border-radius: 1rem; }
+.service-hero figcaption { padding-top: .4rem; color: var(--on-dark-muted); font-size: .82rem; }
+.service-detail { padding-block: clamp(3.5rem, 7vw, 6.5rem); background: #ece8e5; }
+.service-detail .service-grid { align-items: start; }
+.service-detail h2 { margin-bottom: 1.2rem; }
+.ticks li { padding-block: .65rem; border-top: 1px solid var(--line-light); }
+.service-faq { padding-block: clamp(3.5rem, 7vw, 6.5rem); }
+.service-faq h2 { margin-bottom: 1rem; }
+.service-faq details { margin-top: 0; }
+.brief-band p + p { margin-top: 1rem; }
+.others, .more { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
+.others a, .more a { display: inline-flex; align-items: center; min-height: 2.75rem; text-underline-offset: .3em; }
+.more { margin-top: .8rem; border-top: 1px solid var(--line-dark); font-size: .9rem; color: var(--on-dark-muted); }
+footer nav { display: flex; flex-wrap: wrap; column-gap: 1.5rem; font-size: .9rem; }
+footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
 /* floating bar */
 .bar {
   position: fixed;
@@ -293,7 +313,7 @@ form label:nth-child(n+3), form output, .send { grid-column: 1 / -1; }
 .send button:not(:first-child) { background: transparent; border-color: var(--ink); color: var(--ink); }
 .send button:not(:first-child):hover { background: #17151a14; }
 #contact-line a { font-weight: 600; overflow-wrap: anywhere; }
-footer { display: flex; justify-content: space-between; align-items: center; padding-block: 1.8rem; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; align-items: center; padding-block: 1.8rem; }
 footer > a:last-child { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 /* entrance for cards that start below the screen */
@@ -319,7 +339,7 @@ footer > a:last-child { display: inline-flex; align-items: center; min-height: 2
   .strip { order: 2; grid-template-columns: 1fr; }
   .strip li + li a { border: 0; padding: 0; }
   .strip li { padding-block: .8rem; }
-  .system-grid, .studio, .brief-grid { grid-template-columns: 1fr; }
+  .system-grid, .studio, .brief-grid, .service-grid { grid-template-columns: 1fr; }
   .problem-grid { grid-template-columns: 1fr; }
   .globe-box { order: 1; }
   .problems article { min-height: 0; }
