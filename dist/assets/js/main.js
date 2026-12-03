@@ -109,14 +109,50 @@ function onScroll() {
 addEventListener('scroll', onScroll, {passive: true});
 onScroll();
 
-// Moving sample screens: pause button, and no work while off screen.
+// Sample screens on a curve: front-facing in the middle, turning away and dipping at the edges.
 const reel = find('.reel');
+const cards = [...reel.querySelectorAll('li')];
+let travel = 0;
+let last = 0;
+let loop = 0;
+let onScreen = false;
+let hovering = false;
+function place() {
+  const width = reel.clientWidth;
+  const card = cards[0].offsetWidth;
+  const radius = Math.max(width * .64, 300);
+  const step = (card + 14) / radius;
+  const total = step * cards.length;
+  cards.forEach((item, i) => {
+    const angle = ((i * step - travel) % total + total * 1.5) % total - total / 2;
+    const away = 1 - Math.cos(angle);
+    item.style.transform = `translate3d(${radius * Math.sin(angle)}px, ${away * 90}px, ${-away * radius * .45}px) rotateY(${angle * 52}deg)`;
+    item.style.visibility = Math.abs(angle) < 1.35 ? '' : 'hidden';
+  });
+}
+function glide(now) {
+  const moving = onScreen && !hovering && !reel.classList.contains('paused');
+  if (moving && last) travel += Math.min(now - last, 50) * .00007;
+  last = now;
+  place();
+  loop = moving ? requestAnimationFrame(glide) : 0;
+}
+function run() { if (!still.matches && !loop) { last = 0; loop = requestAnimationFrame(glide); } }
+if (!still.matches) {
+  reel.classList.add('arc');
+  place();
+  addEventListener('resize', place);
+  new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; run(); }).observe(reel);
+  const area = find('.reel-window');
+  area.addEventListener('pointerenter', event => { hovering = event.pointerType === 'mouse'; });
+  area.addEventListener('pointerleave', () => { hovering = false; run(); });
+}
 find('#reel-toggle').addEventListener('click', event => {
   const paused = reel.classList.toggle('paused');
   event.currentTarget.setAttribute('aria-pressed', String(paused));
   event.currentTarget.textContent = paused ? 'Play' : 'Pause';
+  if (!paused) run();
 });
-new IntersectionObserver(([entry]) => reel.classList.toggle('offscreen', !entry.isIntersecting)).observe(reel);
 
 // Problem cards rise in as they arrive. Only cards still below the screen are hidden first.
 if (!still.matches) {
