@@ -147,6 +147,58 @@ h1 { font-size: clamp(2.2rem, 5.1vw, 4.9rem); font-weight: 800; }
 .reel-foot button { flex: none; min-height: 2.75rem; padding: .4rem 1rem; border: 1px solid var(--line-light); border-radius: 2rem; background: #fff; color: var(--ink); }
 .reel:not(.arc) #reel-toggle { display: none; }
 
+/* floating sample websites: one in front, the rest behind */
+.gallery { padding-block: clamp(3.5rem, 7vw, 6rem) 3rem; background: radial-gradient(ellipse 70% 55% at 50% 45%, #34343a, var(--night)); color: var(--on-dark); overflow: hidden; }
+.gallery .section-head p { color: var(--on-dark-muted); }
+.stage { container-type: inline-size; position: relative; width: min(1180px, 96vw); aspect-ratio: 16 / 9; margin: 2rem auto 1rem; perspective: 1600px; pointer-events: none; }
+.site { --x: 0; --y: 0; --turn: 0deg; --tilt: 0deg; position: absolute; pointer-events: auto; top: 50%; left: 50%; width: 54cqw; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: .8cqw; overflow: hidden; text-align: left; z-index: 1; filter: brightness(.55) saturate(.8); box-shadow: 0 3cqw 4cqw -2cqw #000c; transform: translate(-50%, -50%) translate(var(--x), var(--y)) rotateY(var(--turn)) rotate(var(--tilt)) scale(.45); transition: transform .8s var(--ease), filter .6s; }
+.site:hover { filter: brightness(.8); }
+.site[aria-pressed="true"] { z-index: 3; filter: none; transform: translate(-50%, -50%) scale(1); }
+.site.clinic { --x: -35cqw; --y: -17cqw; --turn: 22deg; --tilt: -4deg; }
+.site.salon { --x: 0cqw; --y: -20cqw; --tilt: 1deg; }
+.site.jeweller { --x: 35cqw; --y: -17cqw; --turn: -22deg; --tilt: 4deg; }
+.site.restaurant { --x: -35cqw; --y: 16cqw; --turn: 22deg; --tilt: 3deg; }
+.site.coaching { --x: 0cqw; --y: 20cqw; --tilt: -1deg; }
+.site.consultant { --x: 35cqw; --y: 16cqw; --turn: -22deg; --tilt: -3deg; }
+.page { container-type: inline-size; position: absolute; inset: 0; display: block; background: var(--bg); color: var(--fg); line-height: 1.15; }
+.page .top { position: absolute; inset: 0 0 auto; z-index: 1; display: flex; justify-content: space-between; padding: 3.5cqw 5cqw; font-size: 2.2cqw; }
+.page .body { position: absolute; z-index: 1; top: 24%; left: 6%; width: 48%; display: block; }
+.page strong { display: block; font-size: 7cqw; font-weight: 800; letter-spacing: -.03em; }
+.page small { display: block; margin-block: 3cqw 4cqw; font-size: 2.5cqw; opacity: .85; }
+.page em { display: inline-block; padding: 1.8cqw 3.4cqw; border-radius: var(--round, 5cqw); background: var(--accent); color: var(--accent-ink, #fff); font-size: 2.2cqw; font-style: normal; font-weight: 700; }
+.page .art { position: absolute; }
+
+.clinic .page { --bg: #f3fbfa; --fg: #0d3b3a; --accent: #0f8f83; }
+.clinic .art { right: 6%; top: 22%; width: 36%; height: 64%; border-radius: 50% 50% 3cqw 3cqw; background: linear-gradient(90deg, transparent 41%, #fff 41% 59%, transparent 59%) center / 55% 22% no-repeat, linear-gradient(transparent 41%, #fff 41% 59%, transparent 59%) center / 22% 38% no-repeat, #8fd6cc; }
+.salon .page { --bg: #f7e4e0; --fg: #4a1f2c; --accent: #4a1f2c; font-family: Georgia, serif; }
+.salon .body { top: 28%; left: 25%; width: 50%; text-align: center; }
+.salon .art { inset: 0; background: radial-gradient(circle at 0 100%, #e7a9a0 0 22%, transparent 22.3%), radial-gradient(circle at 100% 18%, #d88c88 0 17%, transparent 17.3%), radial-gradient(circle at 100% 100%, #f0c3b6 0 27%, transparent 27.3%); }
+.jeweller .page { --bg: #14110e; --fg: #f1e3bf; --accent: #c9a24b; --accent-ink: #14110e; --round: 0; font-family: Georgia, serif; }
+.jeweller .art { right: 9%; top: 25%; width: 34%; aspect-ratio: 1; border: 1.6cqw solid #c9a24b; border-radius: 50%; box-shadow: inset 0 0 0 2.4cqw #14110e, inset 0 0 0 2.9cqw #8d6f2d; }
+.jeweller .art::after { content: ""; position: absolute; top: -6cqw; left: 50%; width: 6cqw; height: 6cqw; margin-left: -3cqw; rotate: 45deg; background: linear-gradient(135deg, #fff, #b9d7ee); }
+.restaurant .page { --bg: #2c1710; --fg: #fff3e2; --accent: #e8622c; }
+.restaurant .art { right: -9%; top: 20%; width: 52%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 40%, #7da23c 0 9%, transparent 9.4%), radial-gradient(circle at 60% 58%, #d8432b 0 12%, transparent 12.4%), radial-gradient(circle, #f2b24c 0 34%, #fbf4e8 34.4% 56%, #d9cdbb 56.4% 59%, #fbf4e8 59.4%); }
+.coaching .page { --bg: #1f2f8f; --fg: #fff; --accent: #ffd43b; --accent-ink: #1a1a1a; --round: 1cqw; }
+.coaching .art { right: 6%; bottom: 0; width: 36%; height: 68%; background: linear-gradient(#ffd43b, #ffd43b) left bottom / 26% 38% no-repeat, linear-gradient(#7f93ff, #7f93ff) center bottom / 26% 62% no-repeat, linear-gradient(#fff, #fff) right bottom / 26% 90% no-repeat; }
+.consultant .page { --bg: #eef0f2; --fg: #172033; --accent: #172033; --round: .6cqw; }
+.consultant .art { right: 0; top: 0; width: 40%; height: 100%; background: repeating-linear-gradient(0deg, transparent 0 7cqw, #ffffff1f 7cqw 7.4cqw), #33415c; }
+.consultant .top span { color: #fff; }
+
+.gallery-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .8rem 1.2rem; }
+.gallery-foot p { min-width: 12ch; font-weight: 600; text-align: center; }
+
+@media (max-width: 760px) {
+  .stage { aspect-ratio: 20 / 21; }
+  .site { width: 90cqw; border-radius: 2cqw; transform: translate(-50%, -50%) translate(var(--x), var(--y)) rotate(var(--tilt)) scale(.33); }
+  .site.clinic { --x: -31cqw; --y: -40cqw; }
+  .site.salon { --x: 0cqw; --y: -42cqw; }
+  .site.jeweller { --x: 31cqw; --y: -40cqw; }
+  .site.restaurant { --x: -31cqw; --y: 40cqw; }
+  .site.coaching { --x: 0cqw; --y: 42cqw; }
+  .site.consultant { --x: 31cqw; --y: 40cqw; }
+  .gallery-foot p { width: 100%; }
+}
+
 /* demo showcase */
 .lab, .systems { padding-block: clamp(3.5rem, 7vw, 6.5rem); }
 .lab { background: #ece8e5; }

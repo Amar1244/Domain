@@ -63,7 +63,7 @@ function spin() {
   frame = seen && !still.matches ? requestAnimationFrame(spin) : 0;
 }
 function start() { if (!frame) frame = requestAnimationFrame(spin); }
-new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) start(); }).observe(globe);
+new IntersectionObserver(entries => { const entry = entries.at(-1); seen = entry.isIntersecting; if (seen) start(); }).observe(globe);
 new ResizeObserver(draw).observe(globe);
 
 const capabilities = [...document.querySelectorAll('[data-cap]')];
@@ -142,7 +142,7 @@ if (!still.matches) {
   reel.classList.add('arc');
   place();
   addEventListener('resize', place);
-  new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; run(); }).observe(reel);
+  new IntersectionObserver(entries => { const entry = entries.at(-1); onScreen = entry.isIntersecting; run(); }).observe(reel);
   const area = find('.reel-window');
   area.addEventListener('pointerenter', event => { hovering = event.pointerType === 'mouse'; });
   area.addEventListener('pointerleave', () => { hovering = false; run(); });
@@ -163,3 +163,56 @@ if (!still.matches) {
     if (card.getBoundingClientRect().top > innerHeight) { card.classList.add('js-wait'); arrive.observe(card); }
   });
 }
+
+// Floating sample websites: one in front. They take turns until the visitor chooses.
+const sites = [...document.querySelectorAll('.site')];
+const stage = find('.stage');
+const galleryToggle = find('#gallery-toggle');
+let front = sites.findIndex(site => site.getAttribute('aria-pressed') === 'true');
+let timer = 0;
+let stageSeen = false;
+let auto = !still.matches;
+let changed = 0;
+let intent = 0;
+let aimed = null;
+function bringForward(index) {
+  front = index;
+  changed = performance.now();
+  sites.forEach((site, i) => site.setAttribute('aria-pressed', String(i === index)));
+  find('#style-name').textContent = sites[index].dataset.style.replace(/^./, c => c.toUpperCase()) + ' sample';
+}
+function turns() {
+  clearInterval(timer);
+  if (auto && stageSeen) timer = setInterval(() => bringForward((front + 1) % sites.length), 3200);
+  galleryToggle.textContent = auto ? 'Pause' : 'Play';
+  galleryToggle.setAttribute('aria-pressed', String(!auto));
+}
+function choose(index) {
+  auto = false;
+  turns();
+  find('#style-name').setAttribute('aria-live', 'polite');
+  bringForward(index);
+}
+sites.forEach((site, index) => {
+  site.addEventListener('click', () => choose(index));
+  // Wait for a real, settled mouse movement so screens sliding past the pointer do not trigger each other.
+  site.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || aimed === site || index === front || performance.now() - changed < 800) return;
+    clearTimeout(intent);
+    aimed = site;
+    intent = setTimeout(() => choose(index), 180);
+  });
+  site.addEventListener('pointerleave', () => { if (aimed === site) { clearTimeout(intent); aimed = null; } });
+});
+galleryToggle.hidden = still.matches;
+galleryToggle.addEventListener('click', () => { auto = !auto; turns(); });
+new IntersectionObserver(entries => { const entry = entries.at(-1); stageSeen = entry.isIntersecting; turns(); }, {threshold: .35}).observe(stage);
+find('#want-style').addEventListener('click', () => {
+  auto = false;
+  turns();
+  find('#service').value = 'Website development';
+  const idea = find('[name=idea]');
+  const note = 'I like the ' + sites[front].dataset.style + ' sample style.';
+  const rest = idea.value.replace(/^I like the \w+ sample style\.\s*/, '');
+  idea.value = rest ? note + '\n' + rest : note;
+});
