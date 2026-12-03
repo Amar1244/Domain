@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#ffad86"/><path d="M8 7h5v6.5h6V7h5v18h-5v-7h-6v7H8z" fill="#211814"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="81.5 42.5 314 314" role="img" aria-label="Hi logo">
+  <circle cx="238.5" cy="199.5" r="157" fill="#b9f8a9"/>
+  <path fill="#fcc200" d="M150 137H192V199C205 193 220 188 236 184V137H276V183Q276 190 268 191.500C232 200 192 216 192 239V266H150Z"/>
+  <path fill="#fcc200" d="M235.500 266V227C235.500 218 252 210 276 201V266Z"/>
+  <path fill="#fcc200" d="M287 177H328.500V266H287Z"/>
+  <circle cx="308" cy="146" r="23" fill="#ff6a00"/>
+</svg>

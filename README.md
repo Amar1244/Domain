@@ -30,4 +30,4 @@ Publish the contents of `dist`. Push to `main` first so the repository matches t
 
 ## Known limit
 
-The project brief form downloads a text file to the visitor's computer. It does not send anything to HiNexus.
+The project brief form sends nothing to HiNexus until `contact` at the top of `dist/assets/js/main.js` has an email or WhatsApp number. With both empty it only downloads a text file to the visitor's computer. With them filled in, the visitor's own WhatsApp or email app opens with the brief, and they still have to press send.
