@@ -10,6 +10,7 @@ Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
       assets/css/       stylesheet
       assets/js/        demos, capability picker, project brief download
       assets/images/    photos and illustrations (WebP)
+      assets/fonts/     Montserrat (SIL Open Font License), served from the site
       favicon.svg
       robots.txt
       sitemap.xml

@@ -24,56 +24,61 @@ document.querySelectorAll('[data-faq]').forEach(button => button.addEventListene
   find('#answer').textContent = button.dataset.faq;
 }));
 
-// Plot points on a sphere. Rotate only in response to interaction.
-const canvas = find('.network canvas');
+// Dotted globe: turns slowly while on screen, and swings to face the chosen service.
+const globe = find('.globe');
+const canvas = find('.globe canvas');
 const context = canvas.getContext('2d');
-const globe = find('.network');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 let angle = .35;
+let boost = 0;
 let frame = 0;
+let seen = false;
 function draw() {
-  const {width, height} = globe.getBoundingClientRect();
+  const size = canvas.clientWidth;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  context.scale(dpr, dpr);
-  const radius = Math.min(width, height) * .4;
-  const colors = ['#bac6ff','#8697f6','#82cbec'];
-  for (let ring = 1; ring < 25; ring++) {
-    const latitude = Math.PI * ring / 25;
-    const count = Math.round(92 * Math.sin(latitude));
+  if (canvas.width !== Math.round(size * dpr)) canvas.width = canvas.height = Math.round(size * dpr);
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.clearRect(0, 0, size, size);
+  const radius = size * .37;
+  for (let ring = 1; ring < 30; ring++) {
+    const latitude = Math.PI * ring / 30;
+    const count = Math.round(96 * Math.sin(latitude));
     for (let point = 0; point < count; point++) {
       const longitude = point / count * Math.PI * 2 + angle + ring * .07;
       const depth = Math.sin(latitude) * Math.cos(longitude);
       const x = Math.sin(latitude) * Math.sin(longitude);
       const y = Math.cos(latitude);
-      context.fillStyle = colors[ring % colors.length];
-      context.globalAlpha = .18 + (depth + 1) * .36;
+      context.fillStyle = ring % 3 ? '#f4f2f0' : '#ffad86';
+      context.globalAlpha = .1 + (depth + 1) * .34;
       context.beginPath();
-      context.arc(width * .56 + radius * (x * .95 - y * .31), height * .49 + radius * (x * .31 + y * .95), 1 + depth * .45, 0, Math.PI * 2);
+      context.arc(size / 2 + radius * (x * .95 - y * .31), size / 2 + radius * (x * .31 + y * .95), .8 + (depth + 1) * .55, 0, Math.PI * 2);
       context.fill();
     }
   }
-  frame = 0;
 }
-function redraw() { if (context && !frame) frame = requestAnimationFrame(draw); }
-new ResizeObserver(redraw).observe(globe);
-globe.addEventListener('pointermove', event => {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const rect = globe.getBoundingClientRect();
-  angle = (event.clientX - rect.left) / rect.width * 2;
-  redraw();
-});
+function spin() {
+  angle += .0022 + boost;
+  boost *= .93;
+  draw();
+  frame = seen && !still.matches ? requestAnimationFrame(spin) : 0;
+}
+function start() { if (!frame) frame = requestAnimationFrame(spin); }
+new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) start(); }).observe(globe);
+new ResizeObserver(draw).observe(globe);
+
 const capabilities = [...document.querySelectorAll('[data-cap]')];
-capabilities.forEach((button,index) => button.addEventListener('click', () => {
+const orbits = [...document.querySelectorAll('.orbit')];
+capabilities.forEach((button, index) => button.addEventListener('click', () => {
   capabilities.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  orbits.forEach((orbit, i) => orbit.classList.toggle('lit', i === index));
   find('#cap-title').textContent = button.dataset.cap;
   const image = find('#cap-image');
   image.src = button.dataset.image;
   image.alt = button.dataset.alt;
   find('#cap-info').textContent = button.dataset.info;
-  angle = index * .75;
-  redraw();
+  if (!still.matches) { boost = .09; start(); }
 }));
+document.querySelectorAll('[data-pick]').forEach(link => link.addEventListener('click', () => capabilities[link.dataset.pick].click()));
 find('#scope').addEventListener('click', () => { find('#service').value = find('#cap-title').textContent; });
 find('form').addEventListener('submit', event => {
   event.preventDefault();
@@ -87,3 +92,38 @@ find('form').addEventListener('submit', event => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   find('#saved').textContent = 'Your brief is ready to share.';
 });
+
+// Floating bar: frosted once the page moves, with the current section underlined.
+const bar = find('.bar');
+const menu = [...bar.querySelectorAll('nav a')];
+function onScroll() {
+  bar.classList.toggle('scrolled', scrollY > 24);
+  let current = menu[0];
+  let best = -Infinity;
+  menu.slice(1).forEach(link => {
+    const top = document.querySelector(link.hash).getBoundingClientRect().top - innerHeight * .4;
+    if (top <= 0 && top > best) { best = top; current = link; }
+  });
+  menu.forEach(link => link === current ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'));
+}
+addEventListener('scroll', onScroll, {passive: true});
+onScroll();
+
+// Moving sample screens: pause button, and no work while off screen.
+const reel = find('.reel');
+find('#reel-toggle').addEventListener('click', event => {
+  const paused = reel.classList.toggle('paused');
+  event.currentTarget.setAttribute('aria-pressed', String(paused));
+  event.currentTarget.textContent = paused ? 'Play' : 'Pause';
+});
+new IntersectionObserver(([entry]) => reel.classList.toggle('offscreen', !entry.isIntersecting)).observe(reel);
+
+// Problem cards rise in as they arrive. Only cards still below the screen are hidden first.
+if (!still.matches) {
+  const arrive = new IntersectionObserver(entries => entries.forEach(entry => {
+    if (entry.isIntersecting) { entry.target.classList.remove('js-wait'); arrive.unobserve(entry.target); }
+  }), {threshold: .2});
+  document.querySelectorAll('.problems article').forEach(card => {
+    if (card.getBoundingClientRect().top > innerHeight) { card.classList.add('js-wait'); arrive.observe(card); }
+  });
+}
