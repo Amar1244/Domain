@@ -160,7 +160,7 @@ h1 { font-size: clamp(2.2rem, 5.1vw, 4.9rem); font-weight: 800; }
 .site { --x: 0; --y: 0; --turn: 0deg; --tilt: 0deg; position: absolute; pointer-events: auto; top: 50%; left: 50%; width: 52cqw; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: .8cqw; overflow: hidden; text-align: left; z-index: 1; filter: brightness(.55) saturate(.8); box-shadow: 0 3cqw 4cqw -2cqw #000c; transform: translate(-50%, -50%) translate(var(--x), var(--y)) rotateY(var(--turn)) rotate(var(--tilt)) scale(.45); transition: transform .8s var(--ease), filter .6s; }
 .site:hover { filter: brightness(.8); }
 .site:focus-visible { filter: brightness(.9); }
-.site[aria-pressed="true"] { z-index: 3; filter: none; transform: translate(-50%, -50%) scale(1); }
+.site[aria-pressed="true"] { z-index: 3; filter: none; transform: translate(-50%, -50%) scale(.92); }
 .site.clinic { --x: -35cqw; --y: -14cqw; --turn: 22deg; --tilt: -4deg; }
 .site.salon { --x: 0cqw; --y: -17cqw; --tilt: 1deg; }
 .site.jeweller { --x: 35cqw; --y: -14cqw; --turn: -22deg; --tilt: 4deg; }
