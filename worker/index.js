@@ -21,7 +21,7 @@ async function saveEnquiry(request, env) {
   if (data && data.website) return reply(200, {ok: true});
   const name = text('name', 100), phone = text('phone', 20), email = text('email', 200);
   const service = text('service', 40), message = text('idea', 2000);
-  if (!name || !message || !/^[0-9+() -]{7,20}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !SERVICES.includes(service)) {
+  if (!name || !message || !/^(\+(91|101|1))?[0-9]{10}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !SERVICES.includes(service)) {
     return reply(400, {ok: false});
   }
   try {

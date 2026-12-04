@@ -31,6 +31,12 @@ if (ways.length) {
   line.append('Reach us directly: ', ...ways.flatMap((link, i) => i ? [' or ', link] : [link]));
   line.hidden = false;
 }
+// The phone box takes digits only, with an optional + at the start.
+find('[name=phone]').addEventListener('input', event => {
+  const box = event.target;
+  const clean = (box.value.trim().startsWith('+') ? '+' : '') + box.value.replace(/\D/g, '');
+  if (box.value !== clean) box.value = clean;
+});
 // Enquiries are saved by worker/index.js. If that fails, the visitor keeps a copy as a file.
 find('form').addEventListener('submit', async event => {
   event.preventDefault();
