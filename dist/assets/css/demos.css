@@ -14,6 +14,11 @@
 .demo-loading[hidden] { display: none; }
 .demo-loading a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #221e1d; font-size: .85rem; text-underline-offset: .25em; }
 .demo-screen[hidden] { display: none; }
+/* Touch screens only (added by demos.js): swipes on the cover scroll the page, not the demo. */
+.demo-cover { position: absolute; inset: 2rem 0 0; z-index: 2; display: flex; align-items: end; justify-content: center; padding-bottom: 1.2rem; background: linear-gradient(#10111200 55%, #101112b3); }
+.demo-cover[hidden], .demo-done[hidden] { display: none; }
+.demo-cover button { min-height: 3rem; padding: .6rem 1.4rem; border: 0; border-radius: 2rem; background: var(--peach); color: var(--peach-ink); font: inherit; font-weight: 600; box-shadow: 0 .6rem 1.4rem #0006; }
+.demo-done { position: absolute; top: 0; right: 0; height: 2rem; padding: 0 1rem; border: 0; background: var(--night); color: var(--on-dark); font: 600 .8rem/1 inherit; }
 .demo-bar { display: flex; align-items: center; gap: .25rem; padding: .45rem .6rem; background: #dedbd7; color: #221e1d; }
 .demo-bar i { width: .42rem; height: .42rem; border-radius: 50%; background: #71c7ff; }
 .demo-bar span { margin-left: .6rem; font: 600 .8rem monospace; }
@@ -24,6 +29,8 @@
   .cap-controls { grid-row: 1; }
   .try-stage { grid-row: 2; }
   .cap-detail { grid-row: 3; }
+  /* Shorter on phones, so the page stays visible above and below the demo. */
+  .demo-screen iframe { height: clamp(340px, 55svh, 480px); }
 }
 
 /* "Plan this project" is the section's button, so it must not take the link colour. */

@@ -104,6 +104,34 @@ function animateBuild(build) {
 
 motionPreference.addEventListener('change', clearFlights);
 
+// On touch screens a swipe over a frame scrolls the demo and traps the visitor there. So the demo
+// starts covered, letting swipes move the page, until they choose to try it.
+function guard(screen) {
+  const cover = document.createElement('div');
+  cover.className = 'demo-cover';
+  const start = document.createElement('button');
+  start.type = 'button';
+  start.textContent = 'Tap to try this demo';
+  cover.append(start);
+  const done = document.createElement('button');
+  done.type = 'button';
+  done.className = 'demo-done';
+  done.textContent = 'Done';
+  done.setAttribute('aria-label', 'Done with the demo, scroll the page again');
+  done.hidden = true;
+  const lock = locked => { cover.hidden = !locked; done.hidden = locked; };
+  start.addEventListener('click', () => {
+    lock(false);
+    // Line the demo up under the navbar, so its Done button stays in reach.
+    screen.scrollIntoView({block: 'start', behavior: motionPreference.matches ? 'auto' : 'smooth'});
+  });
+  done.addEventListener('click', () => lock(true));
+  screen.querySelector('.demo-bar').append(done);
+  screen.append(cover);
+  // Cover it again once it has been scrolled away.
+  new IntersectionObserver(entries => { if (!entries.at(-1).isIntersecting) lock(true); }).observe(screen);
+}
+
 // A demo is fetched only when it is about to be seen.
 function load(screen) {
   const frame = screen.querySelector('iframe');
@@ -118,7 +146,10 @@ function load(screen) {
   link.textContent = 'Open it in a new tab';
   wait.append('Loading demo…', link);
   screen.append(wait);
-  frame.addEventListener('load', () => { wait.hidden = true; }, {once: true});
+  frame.addEventListener('load', () => {
+    wait.hidden = true;
+    if (matchMedia('(pointer: coarse)').matches) guard(screen);
+  }, {once: true});
   frame.src = frame.dataset.src;
 }
 

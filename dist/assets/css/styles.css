@@ -126,6 +126,10 @@ button:disabled { opacity: .42; cursor: default; }
 .bar.light .cta { background: var(--night); color: var(--on-dark); }
 .brand { min-height: 2.75rem; display: flex; align-items: center; gap: .55rem; font-size: 1.3rem; font-weight: 800; letter-spacing: -.03em; text-decoration: none; }
 .brand img { flex: none; width: 2.75rem; height: 2.75rem; }
+/* The navbar shows the full wordmark: white letters on dark, navy letters on the light bar. */
+.bar .brand img { width: auto; height: 2.75rem; }
+.bar .brand .mark-dark, .bar.light .brand .mark { display: none; }
+.bar.light .brand .mark-dark { display: block; }
 .bar nav { display: flex; gap: clamp(.8rem, 2.6vw, 2.4rem); }
 .bar nav a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; font-size: .95rem; font-weight: 500; text-decoration: none; }
 .bar nav a::after { content: ""; position: absolute; inset: auto 0 .4rem; height: 2px; background: var(--peach); transform: scaleX(0); transition: transform .3s var(--ease); }
@@ -361,6 +365,7 @@ form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
   .eyebrow { font-size: .7rem; letter-spacing: .09em; gap: .6rem; }
   .eyebrow::before { width: 1.4rem; }
   .brand { font-size: 1.1rem; }
+  .bar .brand img { height: 2.2rem; }
   .cta { min-height: 2.75rem; padding: .4rem .9rem; font-size: .85rem; }
   .cta .arrow { display: none; }
   h1 { font-size: clamp(1.75rem, 8.4vw, 3.6rem); }
@@ -401,4 +406,8 @@ form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
   .bar { width: calc(min(1680px, 90vw) + 2rem + 2px); }
   .hero h1 { font-size: clamp(4.4rem, min(5vw, 10.5vh), 6rem); }
   .hero .lead { font-size: 1.25rem; }
+}
+
+@media (max-width: 360px) {
+  .bar .brand img { height: 1.8rem; }
 }
