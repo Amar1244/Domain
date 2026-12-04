@@ -3,45 +3,7 @@ const find = selector => document.querySelector(selector);
 // Where project briefs go. Leave a value empty to hide that option.
 // whatsapp: country code and number, digits only.
 const contact = {email: '', whatsapp: ''};
-const views = document.querySelectorAll('[data-view]');
-function showView(name) {
-  views.forEach(button => {
-    const current = button.dataset.view === name;
-    button.setAttribute('aria-pressed', String(current));
-    document.getElementById(button.dataset.view).hidden = !current;
-  });
-}
-views.forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
-
-find('#reserve').addEventListener('click', () => {
-  const time = find('#time').value;
-  find('#request').textContent = 'Consultation requested for ' + time + '.';
-  find('#confirm').disabled = false;
-  find('#inbox-status').textContent = '';
-  find('#booking-status').textContent = 'Sample request added. Open Request inbox to confirm.';
-});
-find('#confirm').addEventListener('click', event => {
-  event.currentTarget.disabled = true;
-  find('#inbox-status').textContent = 'Confirmed. A reminder would now be scheduled.';
-});
-document.querySelectorAll('[data-faq]').forEach(button => button.addEventListener('click', () => {
-  find('#answer').textContent = button.dataset.faq;
-}));
-
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-
-// Pause buttons for the motion that otherwise never stops. Not needed when motion is reduced.
-function pauseButton(selector, name, change) {
-  const button = find(selector);
-  let paused = false;
-  button.hidden = still.matches;
-  button.addEventListener('click', () => {
-    paused = !paused;
-    button.textContent = (paused ? 'Play ' : 'Pause ') + name;
-    change(paused);
-  });
-}
-pauseButton('#deck-toggle', 'cards', paused => find('.deck').classList.toggle('paused', paused));
 
 const capabilities = [...document.querySelectorAll('[data-cap]')];
 capabilities.forEach((button, index) => button.addEventListener('click', () => {

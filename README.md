@@ -10,7 +10,7 @@ Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
       website-development/, custom-software/, ai-chatbots-automation/
                         one page per service; header and footer are repeated in each file
       assets/css/       stylesheet
-      assets/js/        demos, capability picker, project brief download
+      assets/js/        service picker, motion, project brief download
       assets/images/    photos and illustrations (WebP)
       assets/fonts/     Montserrat (SIL Open Font License), served from the site
       favicon.svg
