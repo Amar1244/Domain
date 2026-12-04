@@ -122,7 +122,7 @@ const near = new IntersectionObserver(entries => {
   load(preview.querySelector('.demo-screen:not([hidden])'));
   ['hero', 'mug', 'watch', 'bag'].forEach(name => { new Image().src = photo(name); });
   near.disconnect();
-}, {rootMargin: '600px'});
+}, {rootMargin: '150px'});
 near.observe(preview);
 const firstView = new IntersectionObserver(entries => {
   if (!entries.some(entry => entry.isIntersecting)) return;

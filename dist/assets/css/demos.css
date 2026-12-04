@@ -18,6 +18,9 @@
   .cap-detail { grid-row: 3; }
 }
 
+/* "Plan this project" is the section's button, so it must not take the link colour. */
+.cap-list a#scope { color: var(--peach-ink); text-decoration: none; margin-top: .3rem; }
+
 /* Short desktop screens (most laptops): size by height as well, so the demo and its choices fit in one view. */
 @media (min-width: 801px) and (max-height: 860px) {
   .systems { padding-block: 1.25rem; }
@@ -28,7 +31,6 @@
   .cap-detail .cap-preview img { height: 13vh; margin-bottom: .6rem; }
   .cap-detail h3 { font-size: 1.15rem; }
   .cap-list output { min-height: 0; margin-block: .2rem .3rem; }
-  .cap-list .more { margin-top: .3rem; }
 }
 @media (min-width: 801px) and (max-height: 700px) {
   .cap-detail .cap-preview { display: none; }
