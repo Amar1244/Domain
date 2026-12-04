@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#203c31"><title>Terra — Home &amp; everyday goods</title>
+<link rel="stylesheet" href="shop.css"><script defer src="shop.js"></script></head>
+<body id="home">
+<div class="offer">Complimentary shipping on orders over ₹3,000</div>
+<header class="nav"><a class="logo" href="#home" aria-label="Terra home">Terra<span>.</span></a>
+<nav aria-label="Store navigation"><a href="#home">Home</a><a href="#shop" data-all>Shop</a><a href="#collections">Collections</a><a href="#about">About</a></nav>
+<div class="tools"><button id="search-toggle" aria-label="Search products" aria-expanded="false" aria-controls="search-panel"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
+<button id="cart-toggle" aria-label="Open shopping bag"><svg viewBox="0 0 24 24"><path d="M4 8h16l-1 13H5L4 8Z M8.5 9V6a3.5 3.5 0 0 1 7 0v3"/></svg><span id="bag-number">0</span></button></div></header>
+<form id="search-panel" hidden><label for="query">Search the shop</label><div><input id="query" type="search" placeholder="Try mugs, chairs, watches…" maxlength="90"><button>Search</button></div></form>
+<main>
+<section class="hero"><img src="assets/hero.webp" alt="Sunlit living room with natural wood, soft upholstery and greenery" fetchpriority="high">
+<div><h1>Good living.<br><em>Simply done.</em></h1><p>Considered objects for the home and the everyday.</p><a class="button light" href="#shop" data-all>Shop Now</a></div></section>
+<section class="block" id="collections"><h2>Shop by Category</h2><div id="categories" class="cat-grid"></div></section>
+<section class="block shop" id="shop"><div class="section-head"><h2>Bestselling Products</h2><label class="filter">Category<select id="filter"><option>All</option></select></label></div>
+<p id="result-note" role="status"></p><div class="products" id="products"></div><button class="text-button" id="reset" hidden>Show all products</button></section>
+<section class="edit"><img src="assets/interior.webp" loading="lazy" alt="A quiet living space with a corner sofa"><div><h2>The living room edit.</h2><p>Wood, greenery and pieces that make a room your own.</p><button id="shop-living" class="button light">Explore the edit</button></div></section>
+<section class="benefits" aria-label="Shopping benefits"><div><strong>Free shipping</strong><p>On orders over ₹3,000.</p></div><div><strong>Save your bag</strong><p>Come back to your picks on this device.</p></div><div><strong>A closer look</strong><p>Explore materials and details in quick view.</p></div></section>
+</main><footer id="about"><div><a href="#home" class="logo">Terra<span>.</span></a><p>A lifestyle shop for simple, considered living. A fictional storefront by HiNexus.</p></div><nav aria-label="Footer navigation"><a href="#shop" data-all>Shop</a><a href="#collections">Collections</a><a href="#home">Back to top</a></nav></footer>
+<dialog id="quick" aria-labelledby="quick-title"><div class="dialog-head"><strong>Product details</strong><button data-close aria-label="Close product details">×</button></div><div id="quick-content"></div></dialog>
+<dialog id="cart" aria-labelledby="cart-title"><div class="dialog-head"><h2 id="cart-title">Your bag</h2><button data-close aria-label="Close shopping bag">×</button></div><div id="cart-items"></div><div class="cart-bottom"><p><strong>Subtotal</strong><strong id="subtotal"></strong></p><button class="button" data-close>Continue shopping</button></div></dialog>
+<div id="toast" role="status"></div></body></html>

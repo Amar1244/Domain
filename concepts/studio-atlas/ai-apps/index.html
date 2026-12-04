@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reply Desk — sample AI application</title>
+<link rel="stylesheet" href="../shared/demo.css"><link rel="stylesheet" href="app.css"><script defer src="../shared/demo.js"></script><script defer src="app.js"></script></head>
+<body>
+<header class="top"><div><h1>Reply Desk</h1><p>Turns a customer message into a summary and a draft reply</p></div><span class="tag amber">Simulated: simple rules, no live AI</span></header>
+<main class="wrap">
+<section class="panel tone-plum"><h2>1. Customer message</h2>
+<div class="row" id="samples" role="group" aria-label="Sample messages"></div>
+<label>Message<textarea id="message" rows="5" maxlength="900"></textarea></label>
+<div class="row"><button class="primary" id="analyse">Analyse message</button><button id="clear">Clear</button></div>
+<p class="note" id="status" role="status">Pick a sample or write your own, then select Analyse.</p></section>
+<section class="panel tone-teal" id="result" hidden><h2>2. What the message asks</h2>
+<dl id="facts"></dl></section>
+<section class="panel tone-amber" id="draft-panel" hidden><h2>3. Draft reply</h2>
+<div class="row" role="group" aria-label="Reply tone"><button data-tone="friendly" aria-pressed="true">Friendly</button><button data-tone="formal" aria-pressed="false">Formal</button><button data-tone="short" aria-pressed="false">Short</button></div>
+<label>Edit before sending<textarea id="draft" rows="7"></textarea></label>
+<div class="row"><button class="primary" id="approve">Approve and queue</button><button id="copy">Copy reply</button></div>
+<p class="note" id="draft-status" role="status">Nothing is sent. A person checks every reply.</p></section>
+<section class="panel tone-green" id="queue-panel" hidden><h2>Approved replies</h2><ul id="queue"></ul></section>
+<ul class="shows" aria-label="What this demo shows"><li class="tone-blue"><strong>Reads the message</strong>Type, priority, name and timing.</li><li class="tone-teal"><strong>Drafts a reply</strong>In the tone you choose.</li><li class="tone-clay"><strong>You stay in charge</strong>Edit and approve every reply.</li></ul>
+</main>
+<footer class="foot">A fictional product demo by HiNexus. Sample data only.</footer>
+</body></html>
