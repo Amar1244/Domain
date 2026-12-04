@@ -104,7 +104,7 @@ function animateBuild(build) {
 
 motionPreference.addEventListener('change', clearFlights);
 
-// On touch screens a swipe over a frame scrolls the demo and traps the visitor there. So the demo
+// On phones a swipe over a frame scrolls the demo and traps the visitor there. So the demo
 // starts covered, letting swipes move the page, until they choose to try it.
 function guard(screen) {
   const cover = document.createElement('div');
@@ -148,7 +148,7 @@ function load(screen) {
   screen.append(wait);
   frame.addEventListener('load', () => {
     wait.hidden = true;
-    if (matchMedia('(pointer: coarse)').matches) guard(screen);
+    if (matchMedia('(pointer: coarse) and (max-width: 800px)').matches) guard(screen);
   }, {once: true});
   frame.src = frame.dataset.src;
 }
