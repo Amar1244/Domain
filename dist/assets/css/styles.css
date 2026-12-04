@@ -294,6 +294,15 @@ form label, form output, form noscript, .send { grid-column: 1 / -1; }
 form label.half { grid-column: auto; }
 form input, form select, form textarea { background: #faf8f7; }
 form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.sent { width: min(27rem, calc(100% - 2rem)); margin: auto; padding: 2rem 1.6rem 1.6rem; border: 0; border-radius: 1.2rem; background: #fff; color: var(--ink); text-align: center; box-shadow: 0 2rem 4rem #0006; }
+.sent::backdrop { background: #101112b3; }
+.sent h2 { margin: 1rem 0 .4rem; font-size: 1.5rem; }
+.sent p { font-size: .95rem; }
+.sent-tick { display: inline-grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: var(--peach); }
+.sent-tick svg { width: 1.8rem; height: 1.8rem; fill: none; stroke: var(--peach-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sent-ref { margin-block: 1.2rem; padding: .9rem; border: 1px dashed var(--peach); border-radius: .8rem; background: #fff6f1; }
+.sent-ref strong { display: block; font-size: 1.7rem; letter-spacing: .06em; user-select: all; }
+.sent-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; margin-top: 1.3rem; }
 .send button { flex: 1 1 12rem; }
 .send { display: flex; flex-wrap: wrap; gap: .8rem; }
 .send button:not(:first-child) { background: transparent; border-color: var(--ink); color: var(--ink); }

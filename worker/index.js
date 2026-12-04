@@ -24,14 +24,18 @@ async function saveEnquiry(request, env) {
   if (!name || !message || !/^(\+(91|101|1))?[0-9]{10}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !SERVICES.includes(service)) {
     return reply(400, {ok: false});
   }
+  let ref;
   try {
-    await env.DB.prepare('INSERT INTO enquiries (name, phone, email, service, message) VALUES (?, ?, ?, ?, ?)')
+    const result = await env.DB.prepare('INSERT INTO enquiries (name, phone, email, service, message) VALUES (?, ?, ?, ?, ?)')
       .bind(name, phone, email, service, message).run();
+    // The enquiry ID is the row number, so HN-0012 is the row with id 12.
+    const id = result?.meta?.last_row_id;
+    if (id) ref = 'HN-' + String(id).padStart(4, '0');
   } catch (error) {
     console.error('Could not save enquiry:', error.message);
     return reply(500, {ok: false});
   }
-  return reply(200, {ok: true});
+  return reply(200, {ok: true, ref});
 }
 
 export default {

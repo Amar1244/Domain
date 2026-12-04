@@ -48,9 +48,16 @@ find('form').addEventListener('submit', async event => {
   saved.textContent = 'Sending…';
   try {
     const response = await fetch('/api/enquiry', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data), signal: AbortSignal.timeout(15000)});
-    if (!response.ok || !(await response.json()).ok) throw new Error('not saved');
+    const result = response.ok && await response.json();
+    if (!result || !result.ok) throw new Error('not saved');
     form.reset();
     saved.textContent = 'Thank you. We have received your enquiry.';
+    if (result.ref) {
+      saved.textContent += ' Your enquiry ID is ' + result.ref + '.';
+      find('#sent-id').textContent = result.ref;
+      find('#sent-copy').textContent = 'Copy ID';
+      find('#sent').showModal();
+    }
   } catch {
     const content = ['HiNexus project brief', '', data.name, data.phone, data.email, data.service, '', data.idea].join('\n');
     const url = URL.createObjectURL(new Blob([content], {type: 'text/plain;charset=utf-8'}));
@@ -62,6 +69,17 @@ find('form').addEventListener('submit', async event => {
     saved.textContent = 'Sorry, this did not reach us. A copy was saved as ' + link.download + ' in your downloads. Please try again later.';
   }
   button.disabled = false;
+});
+
+find('#sent-close').addEventListener('click', () => find('#sent').close());
+find('#sent-copy').addEventListener('click', async event => {
+  const copy = event.currentTarget;
+  try {
+    await navigator.clipboard.writeText(find('#sent-id').textContent);
+    copy.textContent = 'Copied';
+  } catch {
+    copy.textContent = 'Select the ID to copy';
+  }
 });
 
 // A service page can link here with its service already chosen.
