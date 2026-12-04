@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Northfield Service Desk — sample software</title>
+<link rel="stylesheet" href="../shared/demo.css"><link rel="stylesheet" href="app.css"><script defer src="../shared/demo.js"></script><script defer src="app.js"></script></head>
+<body>
+<header class="top"><div><h1>Northfield Service Desk</h1><p>Sample software for a fictional repair company</p></div>
+<div class="row"><button id="chat-open" aria-expanded="false" aria-controls="chat">Ask the assistant</button><button class="primary" id="new">New request</button><button id="reset">Reset sample</button></div></header>
+<main class="wrap">
+<div class="stats" id="stats" role="group" aria-label="Filter requests by status"></div>
+<section class="panel tone-blue"><div class="list-head band"><h2>Requests</h2><label><span class="sr">Search requests</span><input type="search" id="search" placeholder="Search customer or job" maxlength="60"></label></div>
+<ul id="list"></ul><p class="note" id="empty" hidden>No requests match.</p></section>
+<p class="note" id="status" role="status"></p>
+<ul class="shows" aria-label="What this demo shows"><li class="tone-blue"><strong>One shared list</strong>Every job with its owner and due date.</li><li class="tone-teal"><strong>Clear status</strong>See what is overdue at a glance.</li><li class="tone-clay"><strong>Built-in assistant</strong>Ask about the requests on screen.</li></ul>
+</main>
+<footer class="foot">A fictional product demo by HiNexus. Sample data only.</footer>
+<section class="chat" id="chat" hidden aria-label="Desk assistant">
+<div class="chat-head"><div><h2>Desk assistant</h2><p class="note">Scripted sample. Answers from the requests on screen.</p></div><button id="chat-close">Close</button></div>
+<ol id="log" aria-live="polite"></ol>
+<div class="row chips"><button data-ask="What is overdue?">What is overdue?</button><button data-ask="How many are open?">How many are open?</button><button data-ask="Who is busiest?">Who is busiest?</button></div>
+<form method="post" id="ask"><label><span class="sr">Your question</span><input id="question" placeholder="Try “show 104”" maxlength="120" autocomplete="off"></label><button class="primary">Send</button></form>
+</section>
+<dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><p id="detail-text"></p>
+<label>Assigned to<select id="owner"></select></label><label>Status<select id="state"></select></label>
+<div class="row"><button class="primary" id="save">Save changes</button><button data-close>Cancel</button></div></dialog>
+<dialog id="create" aria-labelledby="create-title"><form method="post" id="create-form"><h2 id="create-title">New request</h2>
+<label>Customer<input name="customer" required maxlength="40"></label><label>Job<input name="job" required maxlength="80"></label>
+<label>Due<select name="due"><option value="0">Today</option><option value="1">Tomorrow</option><option value="3">In 3 days</option></select></label>
+<div class="row"><button class="primary">Add request</button><button type="button" data-close>Cancel</button></div></form></dialog>
+</body></html>
