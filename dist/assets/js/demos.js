@@ -18,12 +18,12 @@ const flights = {
     {kind: 'product', image: photo('bag'), title: 'Chain Bag', note: '₹2,450', at: [.82, .79]}
   ],
   'build-app': [
-    {kind: 'bar', title: 'Northfield Service Desk', tone: '#2f4b8f', at: [.34, .07]},
-    {kind: 'tile', title: '5', note: 'Open', tone: '#8a5200', at: [.37, .29]},
-    {kind: 'tile', title: '2', note: 'Overdue', tone: '#9a3f24', at: [.63, .29]},
-    {kind: 'card', title: '#101 Lakeview Clinic', note: 'In progress · Asha', tone: '#8a5200', at: [.36, .48]},
-    {kind: 'card', title: '#102 Bloom Salon', note: 'New · Due tomorrow', tone: '#2f4b8f', at: [.64, .62]},
-    {kind: 'button', title: 'Ask the assistant', tone: '#2f4b8f', at: [.25, .18]}
+    {kind: 'bar', title: 'Green Park Residency', tone: '#2563eb', at: [.22, .07]},
+    {kind: 'tile', title: '5', note: 'Open', tone: '#1d4ed8', at: [.33, .3]},
+    {kind: 'tile', title: '2', note: 'Urgent', tone: '#b91c1c', at: [.7, .3]},
+    {kind: 'card', title: 'Flat A-102 · ₹2,500', note: 'Payment to approve', tone: '#b45309', at: [.55, .46]},
+    {kind: 'card', title: 'Plumbing · Flat A-102', note: 'Open · Urgent', tone: '#b91c1c', at: [.45, .66]},
+    {kind: 'card', title: 'Lift · A wing', note: 'Open · Urgent', tone: '#b91c1c', at: [.7, .8]}
   ],
   'build-bot': [
     {kind: 'bar', title: 'Reply Desk', tone: '#5a3d8c', at: [.2, .07]},
@@ -70,8 +70,8 @@ function makePiece(spec) {
 
 function animateBuild(build) {
   clearFlights();
-  if (motionPreference.matches) return;
   const screen = build.querySelector('iframe');
+  if (motionPreference.matches) return;
   const stage = preview.getBoundingClientRect();
   const area = screen.getBoundingClientRect();
   const travel = 800;
@@ -156,20 +156,9 @@ function load(screen) {
 tabs.forEach(tab => tab.addEventListener('click', () => {
   tabs.forEach(item => { document.getElementById(item.dataset.demo).hidden = item !== tab; });
   load(document.getElementById(tab.dataset.demo));
-  document.querySelector('#real-app').hidden = tab.dataset.demo !== 'build-app';
+  // The small picture would only repeat what the frame already shows.
+  document.querySelector('.cap-preview').hidden = tab.dataset.demo === 'build-app';
   animateBuild(document.getElementById(tab.dataset.demo));
-}));
-
-// Screens of a real app, shown under the Software & Chatbots demo.
-const shots = [...document.querySelectorAll('[data-shot]')];
-shots.forEach(button => button.addEventListener('click', () => {
-  shots.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-  const image = document.querySelector('#shot');
-  image.width = button.dataset.width;
-  image.height = button.dataset.height;
-  image.alt = button.dataset.alt;
-  image.src = button.dataset.shot;
-  document.querySelector('#shot-full').href = button.dataset.shot;
 }));
 
 // The open demo and the photos for the pieces wait until the section is near, so they do not slow the first load.
