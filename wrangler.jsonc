@@ -1,0 +1,17 @@
+{
+  // The Cloudflare Worker that serves hinexus.in. "name" must match it.
+  "name": "domain",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Only /api/ requests run the Worker code; pages and files are served directly.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {"binding": "DB", "database_name": "hinexus", "database_id": "388b0e03-83dd-44d4-a935-8e4e57712eb9"}
+  ],
+  "observability": {"enabled": true}
+}

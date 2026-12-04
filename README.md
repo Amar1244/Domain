@@ -10,7 +10,7 @@ Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
       website-development/, custom-software/, ai-chatbots-automation/
                         one page per service; header and footer are repeated in each file
       assets/css/       stylesheet
-      assets/js/        service picker, motion, project brief download
+      assets/js/        service picker, motion, project enquiry form
       assets/images/    photos and illustrations (WebP)
       assets/fonts/     Montserrat (SIL Open Font License), served from the site
       favicon.svg
@@ -19,6 +19,7 @@ Static site for hinexus.in. Plain HTML, CSS and JavaScript, with no build step.
       sitemap.xml
       _headers          security headers (Cloudflare)
       _redirects        old page addresses to sections of the home page (Cloudflare)
+    worker/             saves enquiries to Cloudflare D1 (index.js) and the table it needs (schema.sql)
     .openai/            hosting settings, publish directory is dist
 
 ## Preview locally
@@ -31,6 +32,6 @@ Then open http://localhost:8000. `_headers`, `_redirects` and the 404 page only 
 
 Publish the contents of `dist`. Push to `main` first so the repository matches the live site.
 
-## Known limit
+## Enquiries
 
-The project brief form sends nothing to HiNexus until `contact` at the top of `dist/assets/js/main.js` has an email or WhatsApp number. With both empty it only downloads a text file to the visitor's computer. With them filled in, the visitor's own WhatsApp or email app opens with the brief, and they still have to press send.
+The project form posts to `/api/enquiry`, handled by `worker/index.js`, which saves to a D1 table (`worker/schema.sql`) through the `DB` binding. `wrangler.jsonc` connects the database and the Worker. If saving fails, the visitor gets a text copy instead. Read enquiries in the Cloudflare dashboard under D1.

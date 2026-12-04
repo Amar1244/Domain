@@ -1,7 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="81.5 42.5 314 314" role="img" aria-label="Hi logo">
-  <circle cx="238.5" cy="199.5" r="157" fill="#b9f8a9"/>
-  <path fill="#fcc200" d="M150 137H192V199C205 193 220 188 236 184V137H276V183Q276 190 268 191.500C232 200 192 216 192 239V266H150Z"/>
-  <path fill="#fcc200" d="M235.500 266V227C235.500 218 252 210 276 201V266Z"/>
-  <path fill="#fcc200" d="M287 177H328.500V266H287Z"/>
-  <circle cx="308" cy="146" r="23" fill="#ff6a00"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-50 -230 1720 1720" role="img" aria-label="Hi logo">
+  <defs>
+    <linearGradient id="swoosh" gradientUnits="userSpaceOnUse" x1="80" y1="760" x2="1060" y2="300">
+      <stop offset="0" stop-color="#9dfb66"/><stop offset="1" stop-color="#f0f898"/>
+    </linearGradient>
+    <linearGradient id="bar" gradientUnits="userSpaceOnUse" x1="420" y1="0" x2="1095" y2="0">
+      <stop offset="0" stop-color="#e6fc40"/><stop offset="1" stop-color="#e8fa98"/>
+    </linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="1400" y1="170" x2="1280" y2="560">
+      <stop offset="0" stop-color="#ff9a2b"/><stop offset="1" stop-color="#fbdc1c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="810" cy="630" r="860" fill="#05050f"/>
+  <path fill="#fcfcfc" d="M497 492H682L579 1126H388ZM953 492H1138L1038 1126H852ZM1200 635H1377L1301 1126H1126Z"/>
+  <path fill="url(#bar)" d="M450 789C560 740 680 719 810 719C920 719 1020 735 1095 755L1076 868C1030 850 970 841 890 842C700 846 535 895 413 998Z"/>
+  <path fill="url(#swoosh)" d="M1130 325C1040 300 950 295 850 297C640 308 420 385 260 490C130 575 58 650 58 710C58 765 90 808 150 855C200 893 245 912 290 917C232 875 180 828 180 765C180 690 232 615 330 540C480 430 700 340 900 321C990 313 1070 316 1130 325Z"/>
+  <path fill="url(#star)" d="M1335 104Q1372 312 1562 350Q1346 378 1296 590Q1256 382 1062 350Q1288 306 1335 104Z"/>
 </svg>

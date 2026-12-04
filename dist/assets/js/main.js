@@ -17,11 +17,10 @@ capabilities.forEach((button, index) => button.addEventListener('click', () => {
 }));
 document.querySelectorAll('[data-pick]').forEach(link => link.addEventListener('click', () => capabilities[link.dataset.pick].click()));
 find('#scope').addEventListener('click', () => { find('#service').value = find('#cap-title').textContent; });
-// Offer only the ways of sending that have contact details. Unused buttons are removed,
-// not hidden, so pressing Enter in a field never picks one of them.
+// Show direct contact links for whichever details are filled in above.
 const ways = [];
 ['whatsapp', 'email'].forEach(way => {
-  if (!contact[way]) { find('.send [value=' + way + ']').remove(); return; }
+  if (!contact[way]) return;
   const link = document.createElement('a');
   link.href = way === 'email' ? 'mailto:' + contact.email : 'https://wa.me/' + contact.whatsapp;
   link.textContent = way === 'email' ? contact.email : 'WhatsApp +' + contact.whatsapp;
@@ -31,29 +30,32 @@ if (ways.length) {
   const line = find('#contact-line');
   line.append('Reach us directly: ', ...ways.flatMap((link, i) => i ? [' or ', link] : [link]));
   line.hidden = false;
-  line.previousElementSibling.textContent = 'Describe the job in a short brief and send it to us.';
 }
-find('form').addEventListener('submit', event => {
+// Enquiries are saved by worker/index.js. If that fails, the visitor keeps a copy as a file.
+find('form').addEventListener('submit', async event => {
   event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const content = ['HiNexus project brief', '', data.get('name'), data.get('email'), data.get('service'), '', data.get('idea')].join('\n');
-  const way = event.submitter ? event.submitter.value : 'download';
-  if (way === 'whatsapp') {
-    open('https://wa.me/' + contact.whatsapp + '?text=' + encodeURIComponent(content), '_blank', 'noopener');
-    find('#saved').textContent = 'Press send in WhatsApp to deliver your brief.';
-  } else if (way === 'email') {
-    location.href = 'mailto:' + contact.email + '?subject=' + encodeURIComponent('Project brief') + '&body=' + encodeURIComponent(content);
-    find('#saved').textContent = 'Press send in your email app to deliver your brief. If it did not open, use the address shown on this page.';
-  } else {
-    const url = URL.createObjectURL(new Blob([content], {type:'text/plain;charset=utf-8'}));
+  const form = event.currentTarget;
+  const button = form.querySelector('[type=submit]');
+  const saved = find('#saved');
+  const data = Object.fromEntries(new FormData(form));
+  button.disabled = true;
+  saved.textContent = 'Sending…';
+  try {
+    const response = await fetch('/api/enquiry', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data), signal: AbortSignal.timeout(15000)});
+    if (!response.ok || !(await response.json()).ok) throw new Error('not saved');
+    form.reset();
+    saved.textContent = 'Thank you. We have received your enquiry.';
+  } catch {
+    const content = ['HiNexus project brief', '', data.name, data.phone, data.email, data.service, '', data.idea].join('\n');
+    const url = URL.createObjectURL(new Blob([content], {type: 'text/plain;charset=utf-8'}));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'hinexus-project-brief.txt';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    const to = [contact.email, contact.whatsapp && 'WhatsApp +' + contact.whatsapp].filter(Boolean).join(' or ');
-    find('#saved').textContent = 'Saved as ' + link.download + ' in your downloads. It has not been sent to us' + (to ? '; attach it to a message to ' + to + '.' : '.');
+    saved.textContent = 'Sorry, this did not reach us. A copy was saved as ' + link.download + ' in your downloads. Please try again later.';
   }
+  button.disabled = false;
 });
 
 // A service page can link here with its service already chosen.
