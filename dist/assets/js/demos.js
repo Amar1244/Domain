@@ -26,11 +26,12 @@ const flights = {
     {kind: 'card', title: 'Lift · A wing', note: 'Open · Urgent', tone: '#b91c1c', at: [.7, .8]}
   ],
   'build-bot': [
-    {kind: 'bar', title: 'Reply Desk', tone: '#5a3d8c', at: [.2, .07]},
-    {kind: 'card', title: 'Customer message', note: '“Can I book a haircut for Saturday?”', tone: '#5a3d8c', at: [.5, .4]},
-    {kind: 'button', title: 'Analyse message', tone: '#5a3d8c', at: [.24, .62]},
-    {kind: 'card', title: 'Booking request', note: 'From Priya · Saturday at 4 pm', tone: '#17635a', at: [.4, .76]},
-    {kind: 'card', title: 'Draft reply', note: '“Hi Priya, thank you…”', tone: '#8a5200', at: [.62, .9]}
+    {kind: 'bar', title: 'AI Lab', tone: '#6d4aff', at: [.14, .07]},
+    {kind: 'button', title: 'Face match', tone: '#6d4aff', at: [.16, .17]},
+    {kind: 'button', title: 'Object detection', tone: '#6d4aff', at: [.62, .17]},
+    {kind: 'card', title: 'Sample ID', note: 'Face found', tone: '#6d4aff', at: [.27, .55]},
+    {kind: 'card', title: 'Photo', note: 'Ready to compare', tone: '#17635a', at: [.55, .55]},
+    {kind: 'card', title: 'Result', note: 'Waiting to run', tone: '#8a5200', at: [.82, .55]}
   ],
   'build-flow': [
     {kind: 'bar', title: 'Relay', tone: '#17635a', at: [.14, .07]},
@@ -156,8 +157,8 @@ function load(screen) {
 tabs.forEach(tab => tab.addEventListener('click', () => {
   tabs.forEach(item => { document.getElementById(item.dataset.demo).hidden = item !== tab; });
   load(document.getElementById(tab.dataset.demo));
-  // The small picture would only repeat what the frame already shows.
-  document.querySelector('.cap-preview').hidden = tab.dataset.demo === 'build-app';
+  // These two demos speak for themselves; the small picture would not match them.
+  document.querySelector('.cap-preview').hidden = ['build-app', 'build-bot'].includes(tab.dataset.demo);
   animateBuild(document.getElementById(tab.dataset.demo));
 }));
 
