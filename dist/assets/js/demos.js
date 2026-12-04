@@ -156,7 +156,20 @@ function load(screen) {
 tabs.forEach(tab => tab.addEventListener('click', () => {
   tabs.forEach(item => { document.getElementById(item.dataset.demo).hidden = item !== tab; });
   load(document.getElementById(tab.dataset.demo));
+  document.querySelector('#real-app').hidden = tab.dataset.demo !== 'build-app';
   animateBuild(document.getElementById(tab.dataset.demo));
+}));
+
+// Screens of a real app, shown under the Software & Chatbots demo.
+const shots = [...document.querySelectorAll('[data-shot]')];
+shots.forEach(button => button.addEventListener('click', () => {
+  shots.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  const image = document.querySelector('#shot');
+  image.width = button.dataset.width;
+  image.height = button.dataset.height;
+  image.alt = button.dataset.alt;
+  image.src = button.dataset.shot;
+  document.querySelector('#shot-full').href = button.dataset.shot;
 }));
 
 // The open demo and the photos for the pieces wait until the section is near, so they do not slow the first load.
