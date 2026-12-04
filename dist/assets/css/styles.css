@@ -120,6 +120,10 @@ button:disabled { opacity: .42; cursor: default; }
   border-color: var(--line-dark);
   backdrop-filter: blur(14px) saturate(1.3);
 }
+/* Past the hero the bar turns light; main.js adds the class. */
+.bar.light { background: #ffe3d6; border-color: #f2c1a8; box-shadow: 0 .6rem 1.4rem -.8rem #7a3a1c59; color: var(--ink); --focus: #b4471b; }
+.bar.light nav a::after { background: #b4471b; }
+.bar.light .cta { background: var(--night); color: var(--on-dark); }
 .brand { min-height: 2.75rem; display: flex; align-items: center; gap: .55rem; font-size: 1.3rem; font-weight: 800; letter-spacing: -.03em; text-decoration: none; }
 .brand img { flex: none; width: 2.75rem; height: 2.75rem; }
 .bar nav { display: flex; gap: clamp(.8rem, 2.6vw, 2.4rem); }

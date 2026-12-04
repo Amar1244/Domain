@@ -91,6 +91,7 @@ const bar = find('.bar');
 const menu = [...bar.querySelectorAll('nav a')];
 function onScroll() {
   bar.classList.toggle('scrolled', scrollY > 24);
+  bar.classList.toggle('light', find('.hero').getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom);
   let current = menu[0];
   let best = -Infinity;
   menu.slice(1).forEach(link => {
