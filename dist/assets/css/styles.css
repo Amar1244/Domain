@@ -374,3 +374,11 @@ form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
   form label.half { grid-column: 1 / -1; }
   .foot-grid { grid-template-columns: 1fr; }
 }
+
+/* Wide screens: the banner and header use more of the width, so the left side is not left empty. */
+@media (min-width: 1500px) {
+  .hero .wrap { width: min(1680px, 90vw); }
+  .bar { width: calc(min(1680px, 90vw) + 2rem + 2px); }
+  .hero h1 { font-size: clamp(4.4rem, min(5vw, 10.5vh), 6rem); }
+  .hero .lead { font-size: 1.25rem; }
+}

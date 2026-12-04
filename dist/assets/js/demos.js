@@ -107,7 +107,19 @@ motionPreference.addEventListener('change', clearFlights);
 // A demo is fetched only when it is about to be seen.
 function load(screen) {
   const frame = screen.querySelector('iframe');
-  if (!frame.src) frame.src = frame.dataset.src;
+  if (frame.src) return;
+  const wait = document.createElement('p');
+  wait.className = 'demo-loading';
+  wait.setAttribute('role', 'status');
+  const link = document.createElement('a');
+  link.href = frame.dataset.src;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = 'Open it in a new tab';
+  wait.append('Loading demo…', link);
+  screen.append(wait);
+  frame.addEventListener('load', () => { wait.hidden = true; }, {once: true});
+  frame.src = frame.dataset.src;
 }
 
 tabs.forEach(tab => tab.addEventListener('click', () => {

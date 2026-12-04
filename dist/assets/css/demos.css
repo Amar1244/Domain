@@ -4,12 +4,20 @@
 .cap-controls p { margin-top: .8rem; color: var(--on-dark-muted); }
 .cap-detail .cap-preview img { height: clamp(110px, 14vw, 185px); aspect-ratio: auto; object-position: 65% center; }
 .cap-detail h3 { font-size: 1.35rem; }
-.try-stage { position: relative; min-width: 0; overflow: hidden; border: .55rem solid #50535b; border-bottom-width: .85rem; border-radius: 1.5rem; background: #f3ede5; box-shadow: 0 15px 35px #0004; }
+.try-stage { position: relative; justify-self: center; width: 100%; max-width: 33rem; min-width: 0; overflow: hidden; border: .35rem solid #3a3c43; border-radius: 1.1rem; background: #f3ede5; box-shadow: 0 28px 60px -20px #000c, 0 0 0 1px #ffffff1a; }
+.demo-screen { position: relative; }
+/* Beside the choices, the frame reaches further left, into the page margin on wide screens. */
+@media (min-width: 801px) { .try-stage { justify-self: stretch; width: auto; max-width: none; margin-right: clamp(0rem, 3vw, 4rem); } }
+@media (min-width: 1500px) { .try-stage { margin-left: -6rem; } }
+/* Shown over the frame until the demo has arrived. */
+.demo-loading { position: absolute; inset: 2rem 0 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: .3rem; background: #faf9f5; color: #4a4642; font-size: .95rem; }
+.demo-loading[hidden] { display: none; }
+.demo-loading a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #221e1d; font-size: .85rem; text-underline-offset: .25em; }
 .demo-screen[hidden] { display: none; }
 .demo-bar { display: flex; align-items: center; gap: .25rem; padding: .45rem .6rem; background: #dedbd7; color: #221e1d; }
 .demo-bar i { width: .42rem; height: .42rem; border-radius: 50%; background: #71c7ff; }
 .demo-bar span { margin-left: .6rem; font: 600 .8rem monospace; }
-.demo-screen iframe { display: block; width: 100%; height: clamp(430px, 68vh, 650px); border: 0; background: #faf9f5; }
+.demo-screen iframe { display: block; width: 100%; height: clamp(400px, 60vh, 540px); border: 0; background: #faf9f5; }
 @media (max-width: 800px) {
   .systems .system-grid { grid-template-columns: minmax(0, 1fr); }
   .systems .cap-list { display: contents; }
@@ -24,7 +32,7 @@
 /* Short desktop screens (most laptops): size by height as well, so the demo and its choices fit in one view. */
 @media (min-width: 801px) and (max-height: 860px) {
   .systems { padding-block: 1.25rem; }
-  .demo-screen iframe { height: clamp(320px, calc(100svh - 11rem), 650px); }
+  .demo-screen iframe { height: clamp(320px, calc(100svh - 13rem), 540px); }
   .cap-controls h2 { font-size: clamp(1.8rem, min(3.4vw, 7vh), 3.4rem); }
   .cap-controls p { margin-top: .4rem; }
   .cap-list .caps { margin-block: .8rem; }
