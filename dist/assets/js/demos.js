@@ -1,5 +1,5 @@
 'use strict';
-// "Try what we build": four sample products, each in its own frame under demos/.
+// Services section: four sample products, each in its own frame under demos/.
 (() => {
 const preview = document.querySelector('#demo-stage');
 const tabs = [...document.querySelectorAll('[data-demo]')];
@@ -111,17 +111,10 @@ function load(screen) {
 }
 
 tabs.forEach(tab => tab.addEventListener('click', () => {
-  tabs.forEach(item => {
-    item.setAttribute('aria-pressed', String(item === tab));
-    document.getElementById(item.dataset.demo).hidden = item !== tab;
-  });
-  document.querySelector('#demo-about').textContent = tab.dataset.about;
+  tabs.forEach(item => { document.getElementById(item.dataset.demo).hidden = item !== tab; });
   load(document.getElementById(tab.dataset.demo));
   animateBuild(document.getElementById(tab.dataset.demo));
 }));
-document.querySelector('#demo-plan').addEventListener('click', () => {
-  document.querySelector('#service').value = tabs.find(tab => tab.getAttribute('aria-pressed') === 'true').dataset.service;
-});
 
 // The open demo and the photos for the pieces wait until the section is near, so they do not slow the first load.
 const near = new IntersectionObserver(entries => {

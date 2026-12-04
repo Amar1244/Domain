@@ -28,65 +28,7 @@ document.querySelectorAll('[data-faq]').forEach(button => button.addEventListene
   find('#answer').textContent = button.dataset.faq;
 }));
 
-// Dotted globe: turns slowly while on screen, and swings to face the chosen service.
-const globe = find('.globe');
-const canvas = find('.globe canvas');
-const context = canvas.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let angle = .35;
-let boost = 0;
-let frame = 0;
-let seen = false;
-let globePaused = false;
-function draw() {
-  const size = canvas.clientWidth;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (canvas.width !== Math.round(size * dpr)) canvas.width = canvas.height = Math.round(size * dpr);
-  context.setTransform(dpr, 0, 0, dpr, 0, 0);
-  context.clearRect(0, 0, size, size);
-  const radius = size * .37;
-  // A small globe needs fewer dots. Dots of similar colour and depth are filled together,
-  // which costs far less than filling them one at a time.
-  const rings = size < 420 ? 24 : 30;
-  const groups = new Map();
-  for (let ring = 1; ring < rings; ring++) {
-    const latitude = Math.PI * ring / rings;
-    const count = Math.round(rings * 3.2 * Math.sin(latitude));
-    for (let point = 0; point < count; point++) {
-      const longitude = point / count * Math.PI * 2 + angle + ring * .07;
-      const depth = Math.sin(latitude) * Math.cos(longitude);
-      const x = Math.sin(latitude) * Math.sin(longitude);
-      const y = Math.cos(latitude);
-      const shade = Math.round((depth + 1) * 4);
-      const key = (ring % 3 ? 0 : 9) + shade;
-      let path = groups.get(key);
-      if (!path) groups.set(key, path = new Path2D());
-      const px = size / 2 + radius * (x * .95 - y * .31);
-      const py = size / 2 + radius * (x * .31 + y * .95);
-      const dot = .8 + shade / 4 * .55;
-      path.moveTo(px + dot, py);
-      path.arc(px, py, dot, 0, Math.PI * 2);
-    }
-  }
-  groups.forEach((path, key) => {
-    context.fillStyle = key < 9 ? '#f4f2f0' : '#ffad86';
-    context.globalAlpha = .1 + key % 9 / 4 * .34;
-    context.fill(path);
-  });
-}
-// Redrawn about 30 times a second; the turn is slow enough that more is not visible.
-let drawn = 0;
-function spin(now) {
-  frame = seen && !still.matches && !globePaused ? requestAnimationFrame(spin) : 0;
-  if (now - drawn < 30) return;
-  drawn = now;
-  angle += .0044 + boost * 2;
-  boost *= .865;
-  draw();
-}
-function start() { if (!frame && !globePaused) frame = requestAnimationFrame(spin); }
-new IntersectionObserver(entries => { const entry = entries.at(-1); seen = entry.isIntersecting; if (seen) start(); }).observe(globe);
-new ResizeObserver(draw).observe(globe);
 
 // Pause buttons for the motion that otherwise never stops. Not needed when motion is reduced.
 function pauseButton(selector, name, change) {
@@ -99,24 +41,17 @@ function pauseButton(selector, name, change) {
     change(paused);
   });
 }
-pauseButton('#globe-toggle', 'globe', paused => {
-  globePaused = paused;
-  if (paused) { cancelAnimationFrame(frame); frame = 0; boost = 0; } else start();
-});
 pauseButton('#deck-toggle', 'cards', paused => find('.deck').classList.toggle('paused', paused));
 
 const capabilities = [...document.querySelectorAll('[data-cap]')];
-const orbits = [...document.querySelectorAll('.orbit')];
 capabilities.forEach((button, index) => button.addEventListener('click', () => {
   capabilities.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-  orbits.forEach((orbit, i) => orbit.classList.toggle('lit', i === index));
   find('#cap-title').textContent = button.dataset.cap;
   const image = find('#cap-image');
   image.srcset = [480, 960].map(width => button.dataset.image.replace('.webp', '-' + width + '.webp') + ' ' + width + 'w').join(', ');
   image.src = button.dataset.image.replace('.webp', '-960.webp');
   image.alt = button.dataset.alt;
   find('#cap-info').textContent = button.dataset.info;
-  if (!still.matches) { boost = .09; start(); }
 }));
 document.querySelectorAll('[data-pick]').forEach(link => link.addEventListener('click', () => capabilities[link.dataset.pick].click()));
 find('#scope').addEventListener('click', () => { find('#service').value = find('#cap-title').textContent; });
