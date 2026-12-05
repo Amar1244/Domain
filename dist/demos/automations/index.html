@@ -1,21 +1,16 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Relay — sample AI automation</title>
-<link rel="stylesheet" href="../shared/demo.css"><link rel="stylesheet" href="app.css"><script defer src="../shared/demo.js"></script><script defer src="app.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>AI automations — interactive demo</title>
+<link rel="stylesheet" href="app.css"><script defer src="../shared/demo.js"></script><script defer src="app.js"></script></head>
 <body>
-<header class="top"><div><h1>Relay</h1><p>An enquiry moves from form to follow-up</p></div><span class="tag amber">Simulated: nothing is sent</span></header>
-<main class="wrap">
-<section class="panel controls tone-teal">
-<h2>Start here</h2>
-<label>Incoming enquiry<select id="scenario"></select></label>
-<p id="incoming"></p>
-<label class="check"><input type="checkbox" id="review" checked>A person approves the reply before it is sent</label>
-<div class="row"><button class="primary" id="run">Run automation</button><button id="reset">Reset</button></div>
-</section>
-<section class="panel tone-blue"><h2>Workflow</h2><ol id="steps"></ol>
-<div class="approval" id="approval" hidden><p id="approval-text"></p><div class="row"><button class="primary" id="approve">Approve and send</button><button id="reject">Hold it</button></div></div>
-<p class="note" id="status" role="status">Ready.</p></section>
-<section class="panel tone-amber"><h2>Run history</h2><ul id="history"></ul><p class="note" id="none">No runs yet.</p></section>
-<ul class="shows" aria-label="What this demo shows"><li class="tone-blue"><strong>Follows each step</strong>Watch the enquiry move along.</li><li class="tone-teal"><strong>Waits for approval</strong>A person can hold any reply.</li><li class="tone-clay"><strong>Keeps a record</strong>Each run is listed in history.</li></ul>
+<header class="top"><div class="title"><h1>Relay</h1><p>Four workflows you can run</p></div><span class="badge">Simulated: nothing is sent</span></header>
+<nav class="tabs" id="tabs" aria-label="Automations"></nav>
+<main id="main">
+  <div class="side">
+    <p class="intro" id="intro"></p>
+    <div class="card input" id="input"></div>
+    <div class="actions"><button type="button" class="primary" id="run">Run automation</button><button type="button" id="reset">Reset</button></div>
+    <div class="card outcome" id="outcome" hidden></div>
+  </div>
+  <section aria-label="Workflow"><p class="status" id="status" role="status"></p><ol class="flow" id="flow"></ol></section>
 </main>
-<footer class="foot">A fictional product demo by HiNexus. Sample data only.</footer>
 </body></html>

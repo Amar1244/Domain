@@ -35,3 +35,5 @@ Publish the contents of `dist`. Push to `main` first so the repository matches t
 ## Enquiries
 
 The project form posts to `/api/enquiry`, handled by `worker/index.js`, which saves to a D1 table (`worker/schema.sql`) through the `DB` binding. `wrangler.jsonc` connects the database and the Worker. If saving fails, the visitor gets a text copy instead. Read enquiries in the Cloudflare dashboard under D1.
+
+The chat widget stores name and phone in `chat_leads` as soon as the visitor sends their phone number. A later service selection updates that same row, and optional project details are stored in `chat_lead_briefs` under its lead ID. Apply `worker/schema.sql` to the bound D1 database before deploying the Worker with the chat endpoint. The schema is safe to apply again to an existing database.

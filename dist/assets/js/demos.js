@@ -34,12 +34,12 @@ const flights = {
     {kind: 'card', title: 'Result', note: 'Waiting to run', tone: '#8a5200', at: [.82, .55]}
   ],
   'build-flow': [
-    {kind: 'bar', title: 'Relay', tone: '#17635a', at: [.14, .07]},
-    {kind: 'button', title: 'Run automation', tone: '#17635a', at: [.22, .48]},
-    {kind: 'card', title: 'Form received', note: 'Kiran’s enquiry', tone: '#2f4b8f', at: [.73, .23]},
-    {kind: 'card', title: 'AI reads and sorts it', note: 'Route: Sales', tone: '#5a3d8c', at: [.73, .39]},
-    {kind: 'card', title: 'Person approves', note: 'Checks the draft', tone: '#8a5200', at: [.73, .55]},
-    {kind: 'card', title: 'Send reply', note: 'Follow-up set', tone: '#1f6b3f', at: [.73, .71]}
+    {kind: 'bar', title: 'Relay', tone: '#0f766e', at: [.14, .07]},
+    {kind: 'button', title: 'Run automation', tone: '#0f766e', at: [.2, .65]},
+    {kind: 'card', title: 'Form received', note: 'Kiran’s enquiry', tone: '#0f766e', at: [.72, .34]},
+    {kind: 'card', title: 'AI reads and sorts it', note: 'Route: Sales', tone: '#0f766e', at: [.72, .52]},
+    {kind: 'card', title: 'You approve', note: 'Checks the draft', tone: '#b45309', at: [.72, .7]},
+    {kind: 'card', title: 'Send and follow up', note: 'Reminder set', tone: '#047857', at: [.72, .88]}
   ]
 };
 function clearFlights() {
@@ -157,8 +157,8 @@ function load(screen) {
 tabs.forEach(tab => tab.addEventListener('click', () => {
   tabs.forEach(item => { document.getElementById(item.dataset.demo).hidden = item !== tab; });
   load(document.getElementById(tab.dataset.demo));
-  // These two demos speak for themselves; the small picture would not match them.
-  document.querySelector('.cap-preview').hidden = ['build-app', 'build-bot'].includes(tab.dataset.demo);
+  // Only the website demo keeps the small picture; the others speak for themselves.
+  document.querySelector('.cap-preview').hidden = tab.dataset.demo !== 'build-web';
   animateBuild(document.getElementById(tab.dataset.demo));
 }));
 
