@@ -411,3 +411,11 @@ form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
 @media (max-width: 360px) {
   .bar .brand img { height: 1.8rem; }
 }
+
+/* Privacy notice */
+.legal { max-width: 48rem; padding-top: 8rem; padding-bottom: 4rem; }
+.legal h2 { font-size: 1.35rem; margin: 2.25rem 0 .75rem; }
+.legal p, .legal ul { margin: 0 0 1rem; line-height: 1.7; }
+.legal ul { padding-left: 1.25rem; }
+.legal a { text-decoration: underline; }
+@media (max-width: 800px) { .legal { padding-top: 9.5rem; } }
