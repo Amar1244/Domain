@@ -105,3 +105,37 @@ dialog{border:1px solid #d4dbeb;border-radius:16px;padding:0;max-width:min(620px
 .check-line{display:flex;align-items:center;gap:8px;font-size:.9rem}
 .check-line input{width:18px;height:18px}
 @media(max-width:580px){.top-right .who{display:none}}
+
+/* Top bar: stays in view, with Back and a clickable trail */
+.topbar{position:sticky;top:0;z-index:20;background:#fffaf4;box-shadow:0 1px 0 #e6c69e}
+.crumbs{flex-wrap:nowrap;min-width:0}
+.crumb-trail{display:flex;align-items:center;gap:7px;min-width:0;font-size:.88rem;color:var(--muted)}
+.crumb-trail a{color:var(--muted);border-radius:6px;padding:2px 3px;margin:-2px -3px;transition:color .15s,background-color .15s}
+.crumb-trail a:hover{color:var(--ink);background:#f6e6d2}
+.crumb-sep{color:#c9a57c}
+.crumb-trail b{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38ch}
+.back-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 9px;border:1px solid #e6c69e;border-radius:9px;background:#fff;color:var(--ink);font-size:.86rem;font-weight:700;white-space:nowrap;transition:background-color .15s,border-color .15s,transform .15s}
+.back-btn:hover{background:#fff4e6;border-color:#d8ad78}
+.back-btn:active{transform:translateX(-2px)}
+.back-btn[hidden],.crumb-trail [hidden]{display:none}
+.back-btn:focus-visible,.crumb-trail a:focus-visible,.tab:focus-visible{outline:2px solid var(--nav);outline-offset:2px}
+
+/* Bottom tab bar on phones */
+.tabbar{display:none}
+@media(max-width:850px){
+  .btn.menu-toggle{display:none}
+  .crumb-trail .studio-crumb,.crumb-trail .studio-crumb+.crumb-sep{display:none}
+  .crumb-trail b{max-width:22ch}
+  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--nav);border-top:1px solid #2b3a52;padding:5px 4px calc(5px + env(safe-area-inset-bottom))}
+  .tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border:0;border-radius:10px;background:none;color:#b7c3d3;font:inherit;font-size:.7rem;font-weight:650;cursor:pointer;transition:color .15s,background-color .15s}
+  .tab.on{color:#fff;background:#26334a}
+  .tab.on svg{color:var(--lime)}
+  .tab-count{position:absolute;top:4px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--lime);color:#172515;font-size:.66rem;font-weight:800;line-height:17px;text-align:center}
+  .main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .sidebar.open{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));top:auto;z-index:35;max-height:72dvh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px 12px 12px;box-shadow:0 -12px 30px rgba(20,36,34,.25);animation:sheet .2s ease-out}
+  .menu-open .main-wrap:after{content:"";position:fixed;inset:0;z-index:30;background:rgba(20,36,34,.35)}
+  .signed-out .tabbar{display:none}
+}
+@media(max-width:850px) and (prefers-reduced-motion:reduce){.sidebar.open{animation:none}}
+@keyframes sheet{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+@media print{.tabbar{display:none!important}}

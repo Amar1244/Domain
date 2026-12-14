@@ -50,6 +50,8 @@ const ICONS = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   note: '<path d="M4 4h16v12H8l-4 4z"/>',
+  back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
 };
 function icon(name, size = 17) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -501,7 +503,7 @@ async function newLead() {
     toast('Lead added');
     location.hash = '#/lead/' + id;
   });
-  return h('div', {}, h('div', {class: 'project-back'}, link('#/leads', 'All leads')),
+  return h('div', {},
     pagehead('Pipeline', 'Add a lead', 'For clients who reached you by WhatsApp, phone or a referral.'),
     panel('Contact details', null, form));
 }
@@ -601,7 +603,6 @@ async function leadPage(id) {
     action(d.archived ? 'Restore' : 'Archive', '', () => save({archived: !d.archived}, d.archived ? 'Restored' : 'Archived')),
     d.stage === 'spam' ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads')) : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')));
   return h('div', {},
-    h('div', {class: 'project-back'}, link('#/leads', 'All leads'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, d.name || '(no name)')),
     pagehead('Lead', d.name || '(no name)', [STAGES[d.stage], d.ref, 'received ' + when(d.created_at), d.archived ? 'archived' : null].filter(Boolean).join(' · '), quick),
     h('div', {class: 'project-panels'},
       h('div', {class: 'stack'}, contactPanel(d, save), timelinePanel(d, notes, paid, [], activity)),
@@ -649,7 +650,6 @@ async function clientPage(id) {
     .filter(([, v]) => v).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]);
   const won = deals.filter(d => d.stage === 'won');
   return h('div', {},
-    h('div', {class: 'project-back'}, link('#/clients', 'All clients'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, c.name)),
     pagehead('Client', c.name, c.business || '',
       h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Edit client', clientForm(c, () => render()))}, 'Edit client')),
     h('div', {class: 'project-panels'},
@@ -768,7 +768,6 @@ async function projectPage(id) {
   const leadInfo = panel('Original lead', null, h('div', {class: 'panel-body'},
     h('p', {class: 'form-note'}, [d.name, d.phone, SOURCES[d.source], d.ref].filter(Boolean).join(' · ')), link('#/lead/' + d.id, 'Open lead and contact details')));
   return h('div', {},
-    h('div', {class: 'project-back'}, link('#/projects', 'All projects'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, projectTitle(d))),
     pagehead('Project', projectTitle(d), d.project_name || d.service || ''),
     brief,
     h('div', {class: 'project-panels'},
@@ -960,6 +959,8 @@ const SECTION = {lead: 'leads', new: 'leads', client: 'clients', project: 'proje
 const TITLES = {'': 'Dashboard', leads: 'Leads', lead: 'Lead', new: 'Add lead', clients: 'Clients', client: 'Client', projects: 'Projects', project: 'Project',
   followups: 'Follow-ups', invoices: 'Invoices', payments: 'Payments', reports: 'Reports', settings: 'Settings'};
 let badges = {followups: 0, leads: 0};
+// Bottom tabs on phones; "More" opens the full menu.
+const TABS = [['', 'Home', 'dash'], ['leads', 'Leads', 'people'], ['projects', 'Projects', 'box'], ['invoices', 'Invoices', 'bill']];
 
 function drawNav(current) {
   const nav = document.getElementById('nav');
@@ -969,13 +970,59 @@ function drawNav(current) {
     return h('a', {href: '#/' + slug, class: 'nav' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null}, icon(ic, 18), name,
       count ? h('span', {class: 'nav-count', 'aria-label': `${count} waiting`}, count) : null);
   })]));
+  const open = document.getElementById('sidebar').classList.contains('open');
+  document.getElementById('tabbar').replaceChildren(...TABS.map(([slug, name, ic]) => {
+    const on = !open && current === slug;
+    const count = badges[slug];
+    return h('a', {href: '#/' + slug, class: 'tab' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null}, icon(ic, 20), h('span', {}, name),
+      count ? h('span', {class: 'tab-count', 'aria-label': `${count} waiting`}, count) : null);
+  }), h('button', {type: 'button', class: 'tab' + (open || !TABS.some(([slug]) => slug === current) ? ' on' : ''), 'aria-expanded': String(open),
+    'aria-controls': 'sidebar', onclick: toggleMenu}, icon('more', 20), h('span', {}, 'More')));
+}
+
+// Detail pages go back to their list. Back uses browser history when the user came from inside the admin.
+const PARENT = {lead: 'leads', new: 'leads', client: 'clients', project: 'projects'};
+const trail = [];
+const back = document.getElementById('back');
+back.append(icon('back', 18), h('span', {}, 'Back'));
+back.addEventListener('click', event => {
+  if (trail.length > 1) { event.preventDefault(); history.back(); }
+});
+function noteVisit() {
+  if (trail.at(-2) === location.hash) trail.pop();
+  else if (trail.at(-1) !== location.hash) trail.push(location.hash);
+}
+function drawCrumbs(page) {
+  const parent = PARENT[page] ?? null;
+  const link = document.getElementById('crumb-parent');
+  back.hidden = parent == null;
+  link.hidden = document.getElementById('crumb-parent-sep').hidden = parent == null;
+  if (parent != null) {
+    back.href = link.href = '#/' + parent;
+    back.setAttribute('aria-label', 'Back to ' + TITLES[parent]);
+    link.textContent = TITLES[parent];
+  }
+  document.getElementById('crumb').textContent = TITLES[page];
 }
 
 const menu = document.getElementById('menu');
 menu.append(icon('menu'));
-menu.addEventListener('click', () => {
+function toggleMenu() {
   const open = document.getElementById('sidebar').classList.toggle('open');
   menu.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('menu-open', open);
+  const [name] = location.hash.replace(/^#\/?/, '').split('/');
+  const page = Object.hasOwn(ROUTES, name) ? name : '';
+  drawNav(SECTION[page] ?? page);
+}
+menu.addEventListener('click', toggleMenu);
+document.addEventListener('click', event => {
+  // composedPath still holds the tapped element when the tab bar was redrawn during this click.
+  const inside = event.composedPath().some(el => ['sidebar', 'tabbar', 'menu'].includes(el.id));
+  if (document.body.classList.contains('menu-open') && !inside) toggleMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.getElementById('sidebar').classList.contains('open')) toggleMenu();
 });
 
 let renderCount = 0;
@@ -985,7 +1032,9 @@ async function render() {
   const current = SECTION[page] ?? page;
   document.getElementById('sidebar').classList.remove('open');
   menu.setAttribute('aria-expanded', 'false');
-  document.getElementById('crumb').textContent = TITLES[page];
+  document.body.classList.remove('menu-open');
+  noteVisit();
+  drawCrumbs(page);
   drawNav(current);
   const count = ++renderCount;
   const scroll = window.scrollY;
@@ -997,6 +1046,9 @@ async function render() {
     if (count !== renderCount) return;
     document.body.classList.remove('signed-out');
     view.replaceChildren(content);
+    // On a record page, show its name in the breadcrumb.
+    const title = PARENT[page] ? content.querySelector('h1')?.textContent : null;
+    if (title && page !== 'new') document.getElementById('crumb').textContent = title;
     window.scrollTo(0, samePage ? scroll : 0);
   } catch (error) {
     if (count === renderCount) view.replaceChildren(errorBox(error));
