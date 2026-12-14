@@ -132,6 +132,22 @@ function syncLeads(db) {
 }
 
 const rows = async statement => (await statement.all()).results;
+
+// Every won lead is a project with a client. Leads won before clients existed (or by any other path)
+// get their client record and handover checklist here. Usually finds nothing.
+async function ensureClients(db) {
+  const missing = await rows(db.prepare(`SELECT id, name, business, phone, email, city, service, project_name FROM (${DEALS})
+    WHERE stage = 'won' AND client_id IS NULL LIMIT 50`));
+  for (const d of missing) {
+    const client = await db.prepare('INSERT INTO clients (name, business, phone, email, city) VALUES (?, ?, ?, ?, ?) RETURNING id')
+      .bind(d.name || 'Client', d.business, d.phone, d.email, d.city).first();
+    await db.batch([
+      db.prepare('UPDATE deals SET client_id = ?, project_name = COALESCE(project_name, ?) WHERE id = ? AND client_id IS NULL').bind(client.id, d.service, d.id),
+      handoverItems(db, d.id),
+      log(db, d.id, 'system', 'Client record created'),
+    ]);
+  }
+}
 const log = (db, dealId, actor, detail) =>
   db.prepare('INSERT INTO activity_log (deal_id, actor, detail) VALUES (?, ?, ?)').bind(dealId, actor, detail);
 
@@ -376,10 +392,7 @@ async function updateDeal(db, data, user) {
     notes.push('Client record created');
   }
   if (winning) {
-    extra.push(db.prepare(`INSERT INTO project_items (deal_id, kind, label, sort)
-      SELECT ?, 'handover', column1, column2 FROM (VALUES ${HANDOVER.map(() => '(?, ?)').join(', ')})
-      WHERE NOT EXISTS (SELECT 1 FROM project_items WHERE deal_id = ? AND kind = 'handover')`)
-      .bind(dealId, ...HANDOVER.flatMap((label, i) => [label, i + 1]), dealId));
+    extra.push(handoverItems(db, dealId));
     if (!shown.project_name && set.project_name == null && shown.service) set.project_name = shown.service;
   }
   const stamps = [];
@@ -391,6 +404,38 @@ async function updateDeal(db, data, user) {
   await db.batch([db.prepare(sql).bind(...keys.map(key => set[key]), dealId), ...extra, ...notes.map(note => log(db, dealId, user, note))]);
   return reply(200, {ok: true});
 }
+
+// Deleting removes the lead everywhere, including the original website enquiry or chat lead
+// (otherwise it would be copied back in). Leads with payments or invoices are kept: archive those.
+async function deleteDeal(db, data) {
+  const dealId = id(data?.id);
+  const deal = await db.prepare(`SELECT d.id, d.source, d.source_id, d.client_id,
+      (SELECT COUNT(*) FROM payments WHERE deal_id = d.id) AS payments,
+      (SELECT COUNT(*) FROM invoices WHERE deal_id = d.id) AS invoices,
+      (SELECT COUNT(*) FROM deals o WHERE o.client_id = d.client_id AND o.id != d.id) AS client_others
+    FROM deals d WHERE d.id = ?`).bind(dealId).first();
+  if (!deal) return reply(404, {ok: false});
+  if (deal.payments || deal.invoices) return reply(409, {ok: false, error: 'has_money'});
+  const steps = [
+    db.prepare('DELETE FROM project_items WHERE deal_id = ?').bind(dealId),
+    db.prepare('DELETE FROM deal_notes WHERE deal_id = ?').bind(dealId),
+    db.prepare('DELETE FROM activity_log WHERE deal_id = ?').bind(dealId),
+    db.prepare('DELETE FROM deals WHERE id = ?').bind(dealId),
+  ];
+  if (deal.source === 'enquiry') steps.push(db.prepare('DELETE FROM enquiries WHERE id = CAST(? AS INTEGER)').bind(deal.source_id));
+  if (deal.source === 'chat') steps.push(
+    db.prepare('DELETE FROM chat_lead_briefs WHERE lead_id = ?').bind(deal.source_id),
+    db.prepare('DELETE FROM chat_leads WHERE id = ?').bind(deal.source_id));
+  // A client made for this lead alone goes too.
+  if (deal.client_id && !deal.client_others) steps.push(db.prepare('DELETE FROM clients WHERE id = ?').bind(deal.client_id));
+  await db.batch(steps);
+  return reply(200, {ok: true});
+}
+
+const handoverItems = (db, dealId) => db.prepare(`INSERT INTO project_items (deal_id, kind, label, sort)
+  SELECT ?, 'handover', column1, column2 FROM (VALUES ${HANDOVER.map(() => '(?, ?)').join(', ')})
+  WHERE NOT EXISTS (SELECT 1 FROM project_items WHERE deal_id = ? AND kind = 'handover')`)
+  .bind(dealId, ...HANDOVER.flatMap((label, i) => [label, i + 1]), dealId);
 
 const HANDOVER = ['Final website or app delivered', 'Logins and access handed over', 'Domain and hosting details shared',
   'Walkthrough given to the client', 'Final payment received'];
@@ -747,6 +792,7 @@ export async function handleAdmin(request, env) {
     if (!user) return reply(401, {ok: false, error: 'signin'});
     if (request.method === 'GET') {
       await syncLeads(db);
+      await ensureClients(db);
       switch (route) {
         case 'summary': return reply(200, {ok: true, user, summary: await summary(db)});
         case 'deals': return reply(200, {ok: true, deals: await listDeals(db, url.searchParams)});
@@ -783,6 +829,7 @@ export async function handleAdmin(request, env) {
       case 'note': return await addNote(db, data);
       case 'payment': return await addPayment(db, data, user);
       case 'payment-delete': return await removePayment(db, data, user);
+      case 'delete': return await deleteDeal(db, data);
       case 'client-save': return await saveClient(db, data);
       case 'item-add': return await addItem(db, data, user);
       case 'item-toggle': return await toggleItem(db, data, user);

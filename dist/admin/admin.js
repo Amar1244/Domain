@@ -52,6 +52,7 @@ const ICONS = {
   note: '<path d="M4 4h16v12H8l-4 4z"/>',
   back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
   trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  trash: '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
 };
 function icon(name, size = 17) {
@@ -164,7 +165,8 @@ async function api(path, body) {
   if (response.status === 401 || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new SignedOut('signin');
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.ok) {
-    throw new Error(response.status === 400 ? 'Please check the details and try again.' : response.status === 404 ? 'That item no longer exists.' : 'Something went wrong. Please try again.');
+    throw new Error(response.status === 409 && data?.error === 'has_money' ? 'This lead has payments or invoices, so it can’t be deleted. Archive it instead.'
+      : response.status === 400 ? 'Please check the details and try again.' : response.status === 404 ? 'That item no longer exists.' : 'Something went wrong. Please try again.');
   }
   return data;
 }
@@ -456,6 +458,16 @@ function projectTable(deals) {
 // ---- Leads ----
 
 const leadFilters = {q: '', stage: '', service: '', source: '', archived: false};
+// Asks first, then deletes the lead for good. Returns true when it was deleted.
+async function deleteLead(d) {
+  if (d.received > 0) { fail(new Error('This lead has payments, so it can’t be deleted. Archive it instead.')); return false; }
+  const name = d.name || 'this lead';
+  if (!confirm(`Delete “${name}” for good?\n\nIts notes and history are removed too. This can’t be undone.`)) return false;
+  await api('delete', {id: d.id});
+  toast(`Deleted ${name}`);
+  return true;
+}
+
 async function leads() {
   const box = h('div', {});
   let timer;
@@ -464,11 +476,18 @@ async function leads() {
     for (const key of ['q', 'stage', 'service', 'source']) if (leadFilters[key]) params.set(key, leadFilters[key]);
     try {
       const {deals} = await api('deals?' + params);
-      box.replaceChildren(table([['Lead'], ['Stage'], ['Source'], ['Next follow-up'], ['Received']], deals.map(d => [
+      box.replaceChildren(table([['Lead'], ['Stage'], ['Source'], ['Next follow-up'], ['Received'], ['']], deals.map(d => [
         h('div', {}, d.read_at ? null : h('span', {class: 'unread-dot', title: 'Not opened yet'}), d.read_at ? null : h('span', {class: 'visually-hidden'}, 'Not opened yet. '),
           link('#/lead/' + d.id, d.name || '(no name)', 'cell-link'), h('small', {}, [d.service, d.phone].filter(Boolean).join(' · '))),
         stageBadge(d.stage), SOURCES[d.source] || d.source,
         d.next_follow_up ? day(d.next_follow_up) : '–', when(d.created_at),
+        h('button', {type: 'button', class: 'btn small quiet danger icon-only', title: 'Delete lead', 'aria-label': 'Delete ' + (d.name || 'lead'),
+          onclick: async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try { if (await deleteLead(d)) await load(); } catch (error) { fail(error); }
+            button.disabled = false;
+          }}, icon('trash', 16)),
       ]), 'Leads'));
     } catch (error) {
       box.replaceChildren(errorBox(error));
@@ -602,7 +621,8 @@ async function leadPage(id) {
     d.stage === 'new' ? action('Mark contacted', '', () => save({stage: 'contacted'}, 'Marked as contacted')) : null,
     OPEN.includes(d.stage) ? action('Won, start project', 'primary', async () => { await api('update', {id: d.id, changes: {stage: 'won'}}); toast('Moved to projects'); location.hash = '#/project/' + d.id; }) : null,
     action(d.archived ? 'Restore' : 'Archive', '', () => save({archived: !d.archived}, d.archived ? 'Restored' : 'Archived')),
-    d.stage === 'spam' ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads')) : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')));
+    d.stage === 'spam' ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads')) : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')),
+    action('Delete', 'danger', async () => { if (await deleteLead(d)) location.hash = '#/leads'; }, 'trash'));
   return h('div', {},
     pagehead('Lead', d.name || '(no name)', [STAGES[d.stage], d.ref, 'received ' + when(d.created_at), d.archived ? 'archived' : null].filter(Boolean).join(' · '), quick),
     h('div', {class: 'project-panels'},

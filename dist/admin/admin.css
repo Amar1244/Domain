@@ -172,3 +172,7 @@ table.rows tbody tr:has(a[href^="#/"]){cursor:pointer;transition:background-colo
 table.rows tbody tr:has(a[href^="#/"]):hover{background:#fbf1e4}
 article.record:has(a[href^="#/"]){cursor:pointer;transition:border-color .15s,box-shadow .15s}
 article.record:has(a[href^="#/"]):hover{border-color:#d8ad78;box-shadow:0 4px 14px rgba(20,36,34,.08)}
+.btn.icon-only{padding:6px;min-width:32px;min-height:32px;justify-content:center}
+table.rows td:last-child .btn.icon-only{opacity:.55;transition:opacity .15s}
+table.rows tr:hover td:last-child .btn.icon-only,table.rows td:last-child .btn.icon-only:focus-visible{opacity:1}
+@media(hover:none){table.rows td:last-child .btn.icon-only{opacity:1}}
