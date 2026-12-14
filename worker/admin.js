@@ -132,6 +132,8 @@ function syncLeads(db) {
 }
 
 const rows = async statement => (await statement.all()).results;
+// A refused change the admin explains to the user in plain words.
+const refuse = message => reply(409, {ok: false, error: 'refused', message});
 
 // Every won lead is a project with a client. Leads won before clients existed (or by any other path)
 // get their client record and handover checklist here. Usually finds nothing.
@@ -365,6 +367,45 @@ function describe(key, before, after) {
   return `${label}: ${show(before)} → ${show(after)}`;
 }
 
+// What is left to bill on a project, leaving out one invoice (the one being looked at).
+async function billedElsewhere(db, dealId, invoiceId) {
+  const row = await db.prepare(`SELECT COALESCE(SUM(total), 0) AS billed FROM (${INVOICES}) WHERE deal_id = ? AND status != 'void' AND id != ?`)
+    .bind(dealId, invoiceId || 0).first();
+  return row.billed;
+}
+async function followPrice(db, dealId, oldPrice, newPrice, user) {
+  const drafts = await rows(db.prepare(`SELECT i.id, i.number, COUNT(it.id) AS lines, MAX(it.qty) AS qty, MAX(it.rate) AS rate
+    FROM invoices i LEFT JOIN invoice_items it ON it.invoice_id = i.id WHERE i.deal_id = ? AND i.status = 'draft' GROUP BY i.id`).bind(dealId));
+  const steps = [];
+  for (const d of drafts) {
+    if (d.lines !== 1 || d.qty !== 1) continue;
+    const others = await billedElsewhere(db, dealId, d.id);
+    const before = oldPrice == null ? 0 : Math.max(oldPrice - others, 0);
+    const after = Math.max(newPrice - others, 0);
+    if (d.rate !== before || after === before) continue;
+    steps.push(db.prepare('UPDATE invoice_items SET rate = ? WHERE invoice_id = ?').bind(after, d.id),
+      db.prepare("UPDATE invoices SET updated_at = datetime('now') WHERE id = ?").bind(d.id),
+      log(db, dealId, user, `Draft invoice ${d.number} updated to ${inr(after)} to match the project price`));
+  }
+  return steps;
+}
+
+// Sets a one-line draft to what is still left to bill on the project.
+async function syncInvoice(db, data, user) {
+  const invoice = await db.prepare(`SELECT v.id, v.deal_id, v.number, v.status, d.agreed_amount FROM (${INVOICES}) v JOIN deals d ON d.id = v.deal_id WHERE v.id = ?`)
+    .bind(id(data?.id)).first();
+  if (!invoice) return reply(404, {ok: false});
+  const lines = await rows(db.prepare('SELECT id FROM invoice_items WHERE invoice_id = ?').bind(invoice.id));
+  if (invoice.status !== 'draft' || invoice.agreed_amount == null || lines.length !== 1) throw new Invalid();
+  const amount = Math.max(invoice.agreed_amount - await billedElsewhere(db, invoice.deal_id, invoice.id), 0);
+  await db.batch([
+    db.prepare('UPDATE invoice_items SET qty = 1, rate = ? WHERE invoice_id = ?').bind(amount, invoice.id),
+    db.prepare("UPDATE invoices SET updated_at = datetime('now') WHERE id = ?").bind(invoice.id),
+    log(db, invoice.deal_id, user, `Draft invoice ${invoice.number} updated to ${inr(amount)} to match the project price`),
+  ]);
+  return reply(200, {ok: true});
+}
+
 async function updateDeal(db, data, user) {
   const dealId = id(data?.id);
   const changes = data?.changes;
@@ -384,7 +425,22 @@ async function updateDeal(db, data, user) {
     const client = await db.prepare('SELECT id FROM clients WHERE id = ?').bind(set.client_id).first();
     if (!client) throw new Invalid();
   }
+  const isProject = (set.stage ?? shown.stage) === 'won';
+  // Every project has a client; unlinking would only create a duplicate client on the next load.
+  if ('client_id' in set && set.client_id == null && isProject) return refuse('A project always needs a client. Choose another client instead.');
+  // Money stays with a project: it cannot quietly go back to being a lead.
+  if (shown.stage === 'won' && set.stage && set.stage !== 'won') {
+    const money = await db.prepare('SELECT (SELECT COUNT(*) FROM payments WHERE deal_id = ?) + (SELECT COUNT(*) FROM invoices WHERE deal_id = ?) AS n').bind(dealId, dealId).first();
+    if (money.n) return refuse('This project has payments or invoices, so it stays a project. Archive it instead, or remove its payments and invoices first.');
+  }
   const extra = [];
+  // Contact fixes on a project's lead reach its client, unless the client record was changed separately.
+  const clientId = set.client_id ?? shown.client_id;
+  if (clientId && shown.stage === 'won') for (const key of ['name', 'business', 'phone', 'email', 'city']) {
+    if (!(key in set) || set[key] == null) continue;
+    extra.push(db.prepare(`UPDATE clients SET ${key} = ?, updated_at = datetime('now') WHERE id = ? AND (${key} IS NULL OR ${key} = '' OR ${key} = ?)`)
+      .bind(set[key], clientId, shown[key] ?? ''));
+  }
   const winning = set.stage === 'won';
   // A won lead becomes a project: it gets a client record and a handover checklist.
   if (winning && !shown.client_id && set.client_id == null) {
@@ -401,6 +457,8 @@ async function updateDeal(db, data, user) {
   if (set.stage && !['new', 'spam'].includes(set.stage) && !shown.contacted_at) stamps.push("contacted_at = datetime('now')");
   if (set.stage === 'won' && !shown.won_at) stamps.push("won_at = datetime('now')");
   if (['submitted', 'completed'].includes(set.work_status) && !shown.submitted_at) stamps.push("submitted_at = datetime('now')");
+  // Draft invoices still holding the automatic amount follow a new price. Hand-edited drafts are left alone.
+  if ('agreed_amount' in set && set.agreed_amount != null) extra.push(...await followPrice(db, dealId, shown.agreed_amount, set.agreed_amount, user));
   const keys = Object.keys(set);
   const sql = `UPDATE deals SET ${[...keys.map(key => key + ' = ?'), ...stamps, "updated_at = datetime('now')"].join(', ')} WHERE id = ?`;
   await db.batch([db.prepare(sql).bind(...keys.map(key => set[key]), dealId), ...extra, ...notes.map(note => log(db, dealId, user, note))]);
@@ -470,8 +528,9 @@ async function addPayment(db, data, user) {
   const note = text(300)(data.note);
   const invoiceId = data.invoice_id == null || data.invoice_id === '' ? null : id(data.invoice_id);
   if (invoiceId) {
-    const invoice = await db.prepare("SELECT id FROM invoices WHERE id = ? AND deal_id = ? AND status != 'void'").bind(invoiceId, dealId).first();
+    const invoice = await db.prepare(`SELECT id, number, total, paid FROM (${INVOICES}) WHERE id = ? AND deal_id = ? AND status != 'void'`).bind(invoiceId, dealId).first();
     if (!invoice) throw new Invalid();
+    if (invoice.paid + amount > invoice.total) return refuse(tooMuch(amount, invoice));
   }
   const row = await db.prepare('INSERT INTO payments (deal_id, kind, amount, paid_on, method, note, invoice_id) SELECT id, ?, ?, ?, ?, ?, ? FROM deals WHERE id = ? RETURNING id')
     .bind(kind, amount, paidOn, method, note, invoiceId, dealId).first();
@@ -664,7 +723,12 @@ async function invoiceDetail(db, invoiceId) {
     readSettings(db),
   ]);
   const client = deal?.client_id ? await db.prepare('SELECT * FROM clients WHERE id = ?').bind(deal.client_id).first() : null;
-  return {invoice, items, payments, deal, client, unapplied, settings};
+  const others = await billedElsewhere(db, invoice.deal_id, invoice.id);
+  // left_to_bill: the project price minus every other live invoice; null when no price is set.
+  const project = {price: deal?.agreed_amount ?? null, billed_elsewhere: others,
+    left_to_bill: deal?.agreed_amount == null ? null : Math.max(deal.agreed_amount - others, 0)};
+  const snapshot = invoice.status === 'draft' ? null : await readSnapshot(db, invoice.id);
+  return {invoice, items, payments, deal, client, unapplied, settings, project, snapshot};
 }
 
 const yearNow = () => new Date(Date.now() + 330 * 60e3).getUTCFullYear();
@@ -690,6 +754,9 @@ async function createInvoice(db, data, user) {
     const ok = await db.prepare(`SELECT COUNT(*) AS n FROM payments WHERE deal_id = ? AND invoice_id IS NULL AND id IN (${applyIds.map(() => '?').join(', ')})`)
       .bind(dealId, ...applyIds).first();
     if (ok.n !== applyIds.length) throw new Invalid();
+    const applied = await db.prepare(`SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE id IN (${applyIds.map(() => '?').join(', ')})`).bind(...applyIds).first();
+    const total = items.reduce((t, item) => t + item.qty * item.rate, 0);
+    if (applied.n > total) return refuse(`The ticked payments (${inr(applied.n)}) are more than this invoice's total (${inr(total)}). Untick one, or raise the amount.`);
   }
   if (issue && !(items.reduce((t, item) => t + item.qty * item.rate, 0) > 0)) throw new Invalid();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -705,6 +772,7 @@ async function createInvoice(db, data, user) {
         ...applyIds.map(paymentId => db.prepare('UPDATE payments SET invoice_id = ? WHERE id = ? AND deal_id = ? AND invoice_id IS NULL').bind(row.id, paymentId, dealId)),
         log(db, dealId, user, `${issue ? 'Invoice' : 'Draft invoice'} ${number} created${applyIds.length ? ` with ${plural(applyIds.length, 'earlier payment')} applied` : ''}`),
       ]);
+      if (issue) await saveSnapshot(db, {id: row.id, deal_id: dealId}, true);
       return reply(200, {ok: true, id: row.id});
     } catch (error) {
       if (!/UNIQUE/i.test(error.message)) throw error;
@@ -743,6 +811,33 @@ async function saveInvoice(db, data, user) {
   return reply(200, {ok: true});
 }
 
+// An issued invoice keeps the client and business details it was issued with, so reprinting it later
+// shows what the client received. Needs migration 003; before it is run this does nothing.
+async function saveSnapshot(db, invoice, issued) {
+  let value = null;
+  if (issued) {
+    const deal = await db.prepare(`SELECT * FROM (${DEALS}) WHERE id = ?`).bind(invoice.deal_id).first();
+    const client = deal.client_id ? await db.prepare('SELECT * FROM clients WHERE id = ?').bind(deal.client_id).first() : null;
+    const settings = await readSettings(db);
+    const pick = (row, keys) => Object.fromEntries(keys.map(key => [key, row?.[key] ?? null]));
+    value = JSON.stringify({client: pick(client || {}, ['name', 'business', 'phone', 'email', 'city']),
+      deal: pick(deal, ['name', 'business', 'phone', 'email', 'city', 'project_name', 'service', 'client_name']), settings, at: new Date().toISOString()});
+  }
+  try {
+    await db.prepare('UPDATE invoices SET snapshot = ? WHERE id = ?').bind(value, invoice.id).run();
+  } catch (error) {
+    if (!/no such column/i.test(String(error?.message))) throw error;
+  }
+}
+async function readSnapshot(db, invoiceId) {
+  try {
+    const row = await db.prepare('SELECT snapshot FROM invoices WHERE id = ?').bind(invoiceId).first();
+    return row?.snapshot ? JSON.parse(row.snapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function setInvoiceStatus(db, data, user) {
   const invoice = await db.prepare(`SELECT * FROM (${INVOICES}) WHERE id = ?`).bind(id(data?.id)).first();
   if (!invoice) return reply(404, {ok: false});
@@ -751,6 +846,7 @@ async function setInvoiceStatus(db, data, user) {
   if (!allowed.includes(status)) throw new Invalid();
   if (status === 'issued' && !(invoice.total > 0)) throw new Invalid();
   const steps = [db.prepare("UPDATE invoices SET status = ?, updated_at = datetime('now') WHERE id = ?").bind(status, invoice.id)];
+  if (status !== 'void') await saveSnapshot(db, invoice, status === 'issued');
   // A void invoice frees its payments so they can be applied to another invoice.
   if (status === 'void') steps.push(db.prepare('UPDATE payments SET invoice_id = NULL WHERE invoice_id = ?').bind(invoice.id));
   steps.push(log(db, invoice.deal_id, user, `Invoice ${invoice.number} ${status === 'issued' ? 'issued' : status === 'void' ? 'cancelled (void)' : 'moved back to draft'}`));
@@ -771,9 +867,14 @@ async function deleteInvoice(db, data, user) {
 }
 
 // Applying an advance links an existing payment; it never adds a second payment.
+const tooMuch = (amount, invoice) => `${inr(amount)} is more than the ${inr(Math.max(invoice.total - invoice.paid, 0))} still due on ${invoice.number}. Fix the invoice lines first, or record the payment on the project without an invoice.`;
+
 async function applyPayment(db, data, user) {
-  const invoice = await db.prepare("SELECT id, deal_id, number FROM invoices WHERE id = ? AND status != 'void'").bind(id(data?.invoice_id)).first();
+  const invoice = await db.prepare(`SELECT id, deal_id, number, total, paid FROM (${INVOICES}) WHERE id = ? AND status != 'void'`).bind(id(data?.invoice_id)).first();
   if (!invoice) return reply(404, {ok: false});
+  const payment = await db.prepare('SELECT amount FROM payments WHERE id = ? AND deal_id = ? AND invoice_id IS NULL').bind(id(data.payment_id), invoice.deal_id).first();
+  if (!payment) throw new Invalid();
+  if (invoice.paid + payment.amount > invoice.total) return refuse(tooMuch(payment.amount, invoice));
   const row = await db.prepare('UPDATE payments SET invoice_id = ? WHERE id = ? AND deal_id = ? AND invoice_id IS NULL RETURNING amount')
     .bind(invoice.id, id(data.payment_id), invoice.deal_id).first();
   if (!row) throw new Invalid();
@@ -886,6 +987,7 @@ export async function handleAdmin(request, env) {
       case 'note': return await addNote(db, data);
       case 'payment': return await addPayment(db, data, user);
       case 'payment-edit': return await editPayment(db, data, user);
+      case 'invoice-sync': return await syncInvoice(db, data, user);
       case 'payment-delete': return await removePayment(db, data, user);
       case 'delete': return await deleteDeal(db, data);
       case 'client-save': return await saveClient(db, data);

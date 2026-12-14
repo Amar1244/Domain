@@ -165,6 +165,7 @@ async function api(path, body) {
   if (response.status === 401 || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new SignedOut('signin');
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.ok) {
+    if (response.status === 409 && data?.message) throw new Error(data.message);
     throw new Error(response.status === 409 && data?.error === 'has_money' ? 'This lead has payments or invoices, so it can’t be deleted. Archive it instead.'
       : response.status === 400 ? 'Please check the details and try again.' : response.status === 404 ? 'That item no longer exists.' : 'Something went wrong. Please try again.');
   }
@@ -300,12 +301,19 @@ function paperDocument({title, number, settings, partyLabel, party, partyLines, 
     notes.length ? h('div', {class: 'paper-note'}, notes.map(([label, value]) => h('p', {}, h('strong', {}, label + ': '), h('span', {class: 'paper-lines'}, value)))) : null);
 }
 
+// Issued invoices print the details saved when they were issued; drafts use today's.
+function invoiceParts(detail) {
+  const snap = detail.snapshot;
+  return snap ? {client: snap.client?.name ? snap.client : null, deal: snap.deal, settings: snap.settings, frozen: snap.at}
+    : {client: detail.client, deal: detail.deal, settings: detail.settings, frozen: null};
+}
 function invoicePaper(detail) {
-  const {invoice: inv, items, deal, settings} = detail;
+  const {invoice: inv, items} = detail;
+  const {client, deal, settings} = invoiceParts(detail);
   const due = Math.max(inv.total - inv.paid, 0);
   return paperDocument({
     title: inv.status === 'draft' ? 'Draft invoice' : 'Invoice', number: inv.number, settings, isVoid: inv.status === 'void',
-    partyLabel: 'Bill to', ...billToParty(detail.client, deal),
+    partyLabel: 'Bill to', ...billToParty(client, deal),
     dates: [['Issue date', day(inv.issue_date)], ['Due date', inv.due_date ? day(inv.due_date) : 'On receipt']],
     rows: items,
     totals: [['Invoice total', inr(inv.total)], ['Received', inr(inv.paid)], ['Balance due', inr(due)]],
@@ -487,7 +495,8 @@ async function invoiceCreateReview(dealId) {
   const update = () => {
     const total = lines.total();
     const less = sum(checks.filter(([, box]) => box.checked).map(([p]) => p.amount));
-    summary.replaceChildren(totalsList([['Invoice total', inr(total)], ['Received earlier', inr(less)], ['Balance due', inr(Math.max(total - less, 0))]]));
+    summary.replaceChildren(totalsList([['Invoice total', inr(total)], ['Received earlier', inr(less)], ['Balance due', inr(Math.max(total - less, 0))]]),
+      less > total ? h('p', {class: 'callout warn'}, icon('alert'), h('span', {}, `The ticked payments (${inr(less)}) are more than this invoice's total (${inr(total)}). Untick one, or raise the amount.`)) : '');
   };
   const lines = lineEditor([{description: d.project_name || d.service || 'Professional services', qty: 1, rate: remaining || ''}], update);
   for (const [, box] of checks) box.addEventListener('change', update);
@@ -525,28 +534,53 @@ async function invoiceCreateReview(dealId) {
   openDialog('Create invoice · ' + projectTitle(d), form, {wide: true});
 }
 
+// Problems with an invoice's numbers, each with a fix where there is one. `after` reloads whatever is on screen.
+function invoiceIssues(detail, after) {
+  const {invoice: inv, items, project} = detail;
+  const list = [];
+  if (inv.status === 'void') return list;
+  const left = project?.left_to_bill;
+  if (inv.status === 'draft' && left != null && inv.total !== left) {
+    const message = `This draft bills ${inr(inv.total)}, but ${inr(left)} is left to bill on the project (price ${inr(project.price)}${project.billed_elsewhere ? `, ${inr(project.billed_elsewhere)} on other invoices` : ''}).`;
+    list.push(['warn', message, items.length === 1
+      ? action(`Update to ${inr(left)}`, 'small', async () => { await api('invoice-sync', {id: inv.id}); toast(`${inv.number} updated`); await after(); })
+      : h('span', {class: 'form-note'}, 'Use Edit to change the lines.')]);
+  }
+  if (inv.status === 'draft' && project?.price == null) list.push(['warn', 'The project has no total price yet, so this draft cannot be checked against it.']);
+  if (inv.paid > inv.total) list.push(['warn', `Received ${inr(inv.paid)} is more than this invoice's total ${inr(inv.total)}. Fix the lines, or unapply a payment.`]);
+  if (inv.status === 'issued' && project?.price != null && inv.total + project.billed_elsewhere > project.price)
+    list.push(['warn', `Invoices for this project now total ${inr(inv.total + project.billed_elsewhere)}, more than its price ${inr(project.price)}. Void this invoice and create a new one, or change the project price.`]);
+  if (inv.status === 'issued' && left != null && inv.total < left)
+    list.push(['info', `Project price is ${inr(project.price)}. ${inr(left - inv.total)} of it is not on any invoice yet.`]);
+  return list;
+}
+
 // Checks before an invoice is downloaded, with a way to fix each one.
 function invoicePrintReview(detail) {
-  const {invoice: inv, deal, client, unapplied, settings} = detail;
+  const {invoice: inv, unapplied} = detail;
+  const {client, deal, settings, frozen} = invoiceParts(detail);
   const reopen = async () => { await render(); invoicePrintReview(await api('invoice?id=' + inv.id)); };
   const due = Math.max(inv.total - inv.paid, 0);
   const who = billToParty(client, deal);
-  const list = [];
+  const list = invoiceIssues(detail, reopen);
   if (inv.status === 'draft') list.push(['warn', 'This is still a draft, so it prints as “Draft invoice”.',
     action('Issue it now', 'small', async () => { await api('invoice-status', {id: inv.id, status: 'issued'}); toast('Invoice issued'); await reopen(); })]);
   if (inv.status === 'void') list.push(['warn', 'This invoice is void and prints with a VOID stamp.']);
   if (inv.status !== 'void' && unapplied.length) list.push(['warn', `${inr(sum(unapplied.map(p => p.amount)))} received earlier is not counted on this invoice.`,
     action('Count it', 'small', async () => {
-      for (const p of unapplied) await api('payment-apply', {invoice_id: inv.id, payment_id: p.id});
-      toast('Counted on ' + inv.number);
+      // Count what fits; a payment bigger than what is still due is refused and explained.
+      let refused = null;
+      for (const p of unapplied) { try { await api('payment-apply', {invoice_id: inv.id, payment_id: p.id}); } catch (error) { refused = error; } }
+      if (refused) toast(refused.message); else toast('Counted on ' + inv.number);
       await reopen();
     })]);
   if (!(client?.phone || client?.email || deal.phone || deal.email)) list.push(['warn', 'No phone or email for the client is shown.']);
-  if (!(inv.total > 0)) list.push(['warn', 'The invoice total is ₹0.']);
+  if (!(inv.total > 0) && !list.length) list.push(['warn', 'The invoice total is ₹0.']);
   if (!settings?.payment_details) list.push(['info', 'Your UPI or bank details are not in Settings, so “How to pay” is left off.', link('#/settings', 'Open Settings', 'btn small')]);
   const body = h('div', {class: 'review'},
     h('div', {class: 'review-grid'},
-      h('div', {}, h('h3', {}, 'Bill to'), h('p', {}, h('b', {}, who.party), h('br'), h('span', {class: 'paper-lines'}, who.partyLines))),
+      h('div', {}, h('h3', {}, 'Bill to'), h('p', {}, h('b', {}, who.party), h('br'), h('span', {class: 'paper-lines'}, who.partyLines)),
+        frozen ? h('p', {class: 'form-note'}, `Issued copy: these are the details from ${when(frozen.slice(0, 19).replace('T', ' '))}. Later changes to the client or Settings do not alter it.`) : null),
       h('div', {}, h('h3', {}, inv.number), totalsList([['Issue date', day(inv.issue_date)], ['Due date', inv.due_date ? day(inv.due_date) : 'On receipt'],
         ['Invoice total', inr(inv.total)], ['Received', inr(inv.paid)], ['Balance due', inr(due)]]))),
     h('h3', {}, 'Before you download'), reviewChecks(list),
@@ -956,7 +990,7 @@ function editProjectForm(d, clientsList) {
       field('Work status', select('work_status', Object.entries(WORK), d.work_status)),
       field('Due date', input('due_date', d.due_date, {type: 'date'})),
       field('Agreed price (₹)', amountInput('agreed_amount', d.agreed_amount, {placeholder: 'Not set'})),
-      field('Client', select('client_id', [['', 'No client'], ...clientsList.map(c => [String(c.id), c.business ? `${c.name} · ${c.business}` : c.name])], d.client_id == null ? '' : String(d.client_id))),
+      field('Client', select('client_id', [...(d.client_id == null ? [['', 'Choose a client']] : []), ...clientsList.map(c => [String(c.id), c.business ? `${c.name} · ${c.business}` : c.name])], d.client_id == null ? '' : String(d.client_id))),
       field('Next action', input('next_action', d.next_action, {maxlength: 300, placeholder: 'e.g. Send the first homepage preview'}), true),
       field('Waiting on', input('waiting_on', d.waiting_on, {maxlength: 200, placeholder: 'e.g. Client photos and logo'}), true),
       field('Demo link', input('demo_url', d.demo_url, {type: 'url', maxlength: 500, placeholder: 'https://'}), true)),
@@ -1000,6 +1034,9 @@ async function projectPage(id) {
       h('button', {type: 'button', class: 'btn small', onclick: () => termsDialog(d)}, 'Edit price')),
     h('div', {class: 'money-strip'}, [['Total price', agreedCell(d)], ['Received', inr(d.received)], ['Balance', balanceCell(d)]]
       .map(([label, value]) => h('div', {}, h('span', {}, label), h('b', {}, value)))),
+    d.agreed_amount != null && d.received > d.agreed_amount
+      ? h('div', {class: 'panel-body'}, h('p', {class: 'callout warn'}, icon('alert'), h('span', {}, `Received ${inr(d.received - d.agreed_amount)} more than the price ${inr(d.agreed_amount)}. Check the price or the payments.`)))
+      : null,
     h('div', {class: 'panel-body'},
       h('div', {class: 'action-row'},
         h('button', {type: 'button', class: 'btn small', onclick: () => openDialog('Record a payment', paymentForm(d))}, icon('plus', 15), 'Record payment'),
@@ -1012,7 +1049,8 @@ async function projectPage(id) {
           action('Receipt', 'small', () => receiptReview(p.id), 'print'),
           h('button', {type: 'button', class: 'btn small quiet', onclick: () => openDialog('Edit payment', paymentEditForm(p))}, 'Edit'),
           action('Remove', 'small quiet danger', async () => {
-            if (!confirm(`Remove this ${inr(p.amount)} payment? Only do this if it was recorded by mistake.`)) return;
+            const onInvoice = p.invoice_number ? `\n\nIt is counted on ${p.invoice_number}, so that invoice's balance due goes up by ${inr(p.amount)}.` : '';
+            if (!confirm(`Remove this ${inr(p.amount)} payment? Only do this if it was recorded by mistake.${onInvoice}`)) return;
             await api('payment-delete', {id: p.id});
             toast('Payment removed');
             await render();
@@ -1051,10 +1089,11 @@ async function followups() {
 // ---- Invoices ----
 
 function invoiceEditForm(detail, done) {
-  const {invoice: inv, items, client, deal} = detail;
+  const {invoice: inv, items, client, deal, snapshot} = detail;
   const lines = lineEditor(items);
   const form = h('form', {},
-    billToFields(client, deal),
+    snapshot ? h('p', {class: 'callout warn'}, icon('alert'), h('span', {}, 'This invoice was issued, so it keeps the client and business details it was sent with. To change them, use “Back to draft” first.'))
+      : billToFields(client, deal),
     h('fieldset', {class: 'form-section'}, h('legend', {}, 'Lines'), lines.element),
     h('fieldset', {class: 'form-section'}, h('legend', {}, 'Dates and terms'),
       h('div', {class: 'form-grid'},
@@ -1064,7 +1103,7 @@ function invoiceEditForm(detail, done) {
     h('p', {class: 'form-note'}, 'No tax is added. Amounts are in rupees.'),
     h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save invoice')));
   onSubmit(form, async (data, f) => {
-    await saveBillTo(client, data);
+    if (!snapshot) await saveBillTo(client, data);
     await api('invoice-save', {id: inv.id, issue_date: f.elements.issue_date.value, due_date: f.elements.due_date.value, terms: f.elements.terms.value, items: lines.read()});
     closeDialog();
     toast('Invoice saved');
@@ -1086,6 +1125,7 @@ async function invoicesPage(selectedId) {
   if (detail) {
     const {invoice: inv, deal, unapplied} = detail;
     const due = Math.max(inv.total - inv.paid, 0);
+    const issues = invoiceIssues(detail, render);
     const tools = h('div', {class: 'action-row'},
       inv.status !== 'void' ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog(`Edit ${inv.number}`, invoiceEditForm(detail), {wide: true})}, 'Edit') : null,
       inv.status === 'draft' ? action('Issue invoice', 'primary', async () => { await api('invoice-status', {id: inv.id, status: 'issued'}); toast('Invoice issued'); await render(); }) : null,
@@ -1118,7 +1158,7 @@ async function invoicesPage(selectedId) {
       }) : null);
     preview = h('section', {class: 'panel'},
       h('div', {class: 'panel-head'}, h('div', {}, h('h2', {}, 'Document preview'), h('p', {}, `A4 · ${invoiceState(inv)[0].toLowerCase()} · ${inr(due)} due`)), tools),
-      h('div', {class: 'panel-body'}, apply, applied ? h('div', {}, h('p', {class: 'form-note'}, 'Payments applied to this invoice'), applied) : null, more),
+      h('div', {class: 'panel-body'}, issues.length ? reviewChecks(issues) : null, apply, applied ? h('div', {}, h('p', {class: 'form-note'}, 'Payments applied to this invoice'), applied) : null, more),
       h('div', {class: 'paper-area'}, invoicePaper(detail)));
   }
   return h('div', {},
