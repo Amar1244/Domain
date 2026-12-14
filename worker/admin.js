@@ -1,7 +1,6 @@
-// Admin API behind /api/admin/*. Cloudflare Access guards /admin and /api/admin, and
-// this file checks the Access login again on every request, so the data stays private
-// even if the Access setup is wrong or the Worker is reached another way.
-// Needs three Worker secrets: ACCESS_TEAM_DOMAIN, ACCESS_AUD and ADMIN_EMAILS.
+// Admin API behind /api/admin/*. Every request needs a signed-in session.
+// Needs three Worker secrets: ADMIN_USERNAME, ADMIN_PASSWORD (12+ characters) and
+// SESSION_SECRET (a long random string). Until all three are set, everything is refused.
 
 const STAGES = {new: 'New', contacted: 'Contacted', quoted: 'Quoted', won: 'Won', lost: 'Lost', spam: 'Spam'};
 const WORK = {not_started: 'Not started', in_progress: 'In progress', client_review: 'Client review', submitted: 'Submitted', completed: 'Completed'};
@@ -19,48 +18,82 @@ const reply = (status, body) => new Response(JSON.stringify(body), {
 
 class Invalid extends Error {}
 
-// ---- Login check (Cloudflare Access token) ----
+// ---- Sign-in (username and password) ----
 
-let certCache = {team: '', at: 0, keys: []};
+const COOKIE = 'hn_admin';
+const SESSION_HOURS = 12;
+const encoder = new TextEncoder();
+const toB64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
-const readJson = s => JSON.parse(new TextDecoder().decode(fromB64url(s)));
-
-async function accessKeys(team, refresh) {
-  if (!refresh && certCache.team === team && Date.now() - certCache.at < 3600e3) return certCache.keys;
-  const response = await fetch(`https://${team}/cdn-cgi/access/certs`);
-  if (!response.ok) throw new Error('Could not load Access keys');
-  const {keys} = await response.json();
-  certCache = {team, at: Date.now(), keys};
-  return keys;
-}
 
 function adminConfig(env) {
-  const team = String(env.ACCESS_TEAM_DOMAIN || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-  const emails = String(env.ADMIN_EMAILS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const aud = String(env.ACCESS_AUD || '').trim();
-  return team && aud && emails.length ? {team, aud, emails} : null;
+  const username = String(env.ADMIN_USERNAME || '').trim();
+  const password = String(env.ADMIN_PASSWORD || '');
+  const secret = String(env.SESSION_SECRET || '');
+  return username && password.length >= 12 && secret.length >= 32 ? {username, password, secret} : null;
 }
 
-async function adminUser(request, config) {
-  const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token) return null;
+async function hmac(keyText, data) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(keyText), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(data)));
+}
+
+// Compares two strings in a way that does not reveal how much of them matched.
+async function sameText(a, b, secret) {
+  const [x, y] = await Promise.all([hmac(secret, a), hmac(secret, b)]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+// Sessions are signed with the password too, so changing it signs out every device.
+const signingKey = config => config.secret + '\n' + config.password;
+
+async function newSession(config) {
+  const body = toB64url(encoder.encode(JSON.stringify({u: config.username, exp: Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600})));
+  return body + '.' + toB64url(await hmac(signingKey(config), body));
+}
+
+async function sessionUser(request, config) {
+  const match = (request.headers.get('Cookie') || '').match(/(?:^|;\s*)hn_admin=([^;]+)/);
+  if (!match) return null;
+  const [body, signature] = match[1].split('.');
+  if (!body || !signature) return null;
+  if (!await sameText(signature, toB64url(await hmac(signingKey(config), body)), config.secret)) return null;
   try {
-    const [head, body, signature] = token.split('.');
-    const header = readJson(head), claims = readJson(body);
-    if (header.alg !== 'RS256') return null;
-    let jwk = (await accessKeys(config.team)).find(key => key.kid === header.kid);
-    if (!jwk) jwk = (await accessKeys(config.team, true)).find(key => key.kid === header.kid);
-    if (!jwk) return null;
-    const key = await crypto.subtle.importKey('jwk', jwk, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['verify']);
-    const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromB64url(signature), new TextEncoder().encode(head + '.' + body));
-    const now = Date.now() / 1000;
-    if (!valid || claims.iss !== 'https://' + config.team || ![].concat(claims.aud).includes(config.aud)) return null;
-    if (!(claims.exp > now) || (claims.nbf && claims.nbf > now + 60)) return null;
-    const email = String(claims.email || '').toLowerCase();
-    return config.emails.includes(email) ? email : null;
+    const claims = JSON.parse(new TextDecoder().decode(fromB64url(body)));
+    return claims.u === config.username && claims.exp > Date.now() / 1000 ? claims.u : null;
   } catch {
     return null;
   }
+}
+
+const sessionCookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+const withCookie = (body, cookie) => new Response(JSON.stringify(body), {
+  status: 200,
+  headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Set-Cookie': cookie}
+});
+
+async function signIn(request, db, config, data) {
+  // Five wrong tries from one connection, or thirty from anywhere, pause sign-in for 15 minutes.
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const recent = await db.prepare("SELECT COUNT(*) AS total, SUM(ip = ?) AS mine FROM admin_login_failures WHERE created_at > datetime('now', '-15 minutes')")
+    .bind(ip).first();
+  if ((recent?.mine || 0) >= 5 || (recent?.total || 0) >= 30) return reply(429, {ok: false, error: 'wait'});
+  const username = typeof data?.username === 'string' ? data.username.trim().toLowerCase() : '';
+  const password = typeof data?.password === 'string' ? data.password : '';
+  const [userOk, passwordOk] = await Promise.all([
+    sameText(username, config.username.toLowerCase(), config.secret),
+    sameText(password, config.password, config.secret),
+  ]);
+  if (!userOk || !passwordOk) {
+    await db.batch([
+      db.prepare('INSERT INTO admin_login_failures (ip) VALUES (?)').bind(ip),
+      db.prepare("DELETE FROM admin_login_failures WHERE created_at < datetime('now', '-1 day')"),
+    ]);
+    return reply(401, {ok: false, error: 'wrong'});
+  }
+  return withCookie({ok: true}, sessionCookie(await newSession(config), SESSION_HOURS * 3600));
 }
 
 // ---- Data ----
@@ -343,15 +376,30 @@ async function removePayment(db, data, user) {
 
 // ---- Router ----
 
+// Changes must come from the admin page itself, as JSON.
+async function readBody(request, url) {
+  if (request.headers.get('Origin') !== url.origin) return reply(403, {ok: false});
+  if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) return reply(415, {ok: false});
+  const raw = await request.text();
+  if (raw.length > 20000) return reply(413, {ok: false});
+  try { return {data: JSON.parse(raw)}; } catch { return reply(400, {ok: false}); }
+}
+
 export async function handleAdmin(request, env) {
   const config = adminConfig(env);
   if (!config) return reply(503, {ok: false, error: 'setup'});
-  const user = await adminUser(request, config);
-  if (!user) return reply(401, {ok: false, error: 'signin'});
   const url = new URL(request.url);
   const route = url.pathname.slice('/api/admin/'.length);
   const db = env.DB;
   try {
+    if (route === 'login' || route === 'logout') {
+      if (request.method !== 'POST') return reply(405, {ok: false});
+      const body = await readBody(request, url);
+      if (body instanceof Response) return body;
+      return route === 'login' ? await signIn(request, db, config, body.data) : withCookie({ok: true}, sessionCookie('', 0));
+    }
+    const user = await sessionUser(request, config);
+    if (!user) return reply(401, {ok: false, error: 'signin'});
     if (request.method === 'GET') {
       await syncLeads(db);
       switch (route) {
@@ -369,13 +417,9 @@ export async function handleAdmin(request, env) {
       }
     }
     if (request.method !== 'POST') return reply(405, {ok: false});
-    // Only the admin page itself may make changes.
-    if (request.headers.get('Origin') !== url.origin) return reply(403, {ok: false});
-    if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) return reply(415, {ok: false});
-    const raw = await request.text();
-    if (raw.length > 20000) return reply(413, {ok: false});
-    let data;
-    try { data = JSON.parse(raw); } catch { return reply(400, {ok: false}); }
+    const body = await readBody(request, url);
+    if (body instanceof Response) return body;
+    const data = body.data;
     switch (route) {
       case 'update': return await updateDeal(db, data, user);
       case 'create': return await createDeal(db, data, user);

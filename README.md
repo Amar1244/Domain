@@ -42,8 +42,6 @@ The chat widget stores name and phone in `chat_leads` as soon as the visitor sen
 
 `/admin` (files in `dist/admin/`) lists every enquiry and chat lead and tracks stage, follow-ups, project work and payments. Its data comes from `/api/admin/*` in `worker/admin.js`, which uses the `deals`, `payments`, `deal_notes` and `activity_log` tables in `worker/schema.sql`. Website enquiries and chat leads get a `deals` row automatically the first time the admin loads after they arrive.
 
-Access is limited twice:
-1. Cloudflare Zero Trust → Access → a self-hosted application covering `hinexus.in/admin` and `hinexus.in/api/admin`, with a policy that allows only the owner's email.
-2. The Worker checks the Access login on every admin request. It needs three secrets on the `domain` Worker: `ACCESS_TEAM_DOMAIN` (for example `yourteam.cloudflareaccess.com`), `ACCESS_AUD` (the application's AUD tag) and `ADMIN_EMAILS` (comma-separated). Until all three are set, the admin API refuses every request.
+Sign-in is a username and password checked by the Worker. It needs three secrets on the `domain` Worker: `ADMIN_USERNAME`, `ADMIN_PASSWORD` (at least 12 characters) and `SESSION_SECRET` (a long random string). Until all three are set, the admin API refuses every request. A session lasts 12 hours; changing the password signs out every device. Five wrong passwords from one connection, or thirty in total, pause sign-in for 15 minutes (`admin_login_failures`).
 
 Keep these as secrets, not in `wrangler.jsonc`, because this repository is public.

@@ -85,3 +85,11 @@ CREATE TABLE IF NOT EXISTS activity_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS activity_deal ON activity_log (deal_id);
+
+-- Wrong admin passwords, used to pause sign-in after repeated tries. Rows older than a day are removed.
+CREATE TABLE IF NOT EXISTS admin_login_failures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS admin_login_failures_time ON admin_login_failures (created_at);

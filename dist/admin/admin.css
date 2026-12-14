@@ -129,3 +129,11 @@ tr:last-child td { border-bottom: 0; }
 .field > span { display: block; height: 1.4em; line-height: 1.4em; overflow: visible; white-space: nowrap; }
 .field input, .field select, .field textarea { font-weight: 400; color: var(--text); }
 .grid > .field + .field { margin-top: 0; }
+.login { max-width: 380px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 14px; }
+.login h1 { margin-bottom: 4px; }
+.login-error { color: var(--red); margin: 0; font-size: 14px; min-height: 1.4em; }
+.signed-out #nav, .signed-out .who { visibility: hidden; }
+.who .link { background: none; border: 0; padding: 0; font: inherit; color: #d9d9d9; text-decoration: underline; cursor: pointer; }
+.phone-only { display: none; }
+@media (max-width: 860px) { .phone-only { display: inline-flex; } }
+.login-error:empty { display: none; }

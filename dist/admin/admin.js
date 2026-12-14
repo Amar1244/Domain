@@ -86,7 +86,6 @@ async function api(path, body) {
     throw new SignedOut('offline');
   }
   if (response.status === 503) throw new SignedOut('setup');
-  // An ended Access session answers with its login page instead of data.
   if (response.status === 401 || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new SignedOut('signin');
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.ok) {
@@ -95,11 +94,52 @@ async function api(path, body) {
   return data;
 }
 
+function signInForm() {
+  document.title = 'Sign in | HiNexus admin';
+  document.body.classList.add('signed-out');
+  const message = h('p', {class: 'login-error', role: 'alert'});
+  const button = h('button', {type: 'submit', class: 'btn primary'}, 'Sign in');
+  const form = h('form', {class: 'panel login'},
+    h('h1', {}, 'Sign in'),
+    field('Username', input('username', '', {autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true})),
+    field('Password', input('password', '', {type: 'password', autocomplete: 'current-password', required: true})),
+    message,
+    h('div', {class: 'actions'}, button));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    button.disabled = true;
+    message.textContent = '';
+    try {
+      const response = await fetch('/api/admin/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(form)))});
+      if (response.ok) {
+        document.body.classList.remove('signed-out');
+        render.last = null;
+        await render();
+        return;
+      }
+      message.textContent = response.status === 429 ? 'Too many wrong tries. Wait 15 minutes, then try again.'
+        : response.status === 401 ? 'Wrong username or password.' : 'Could not sign in. Please try again.';
+    } catch {
+      message.textContent = 'Could not reach the server. Check your connection and try again.';
+    }
+    form.elements.password.value = '';
+    button.disabled = false;
+  });
+  return form;
+}
+
+async function signOut() {
+  try { await fetch('/api/admin/logout', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); } catch { /* the page reloads either way */ }
+  location.hash = '#/';
+  location.reload();
+}
+
 function errorBox(error) {
+  if (error instanceof SignedOut && error.message === 'signin') return signInForm();
   if (error instanceof SignedOut) {
     const message = error.message === 'setup'
-      ? 'The admin login is not set up yet. Finish the Cloudflare Access setup, then reload this page.'
-      : 'You are signed out or offline. Reload the page to sign in again.';
+      ? 'The admin sign-in is not set up yet. Add the three admin secrets to the Worker, then reload this page.'
+      : 'Could not reach the server. Check your connection, then reload.';
     return h('div', {class: 'error'}, h('p', {}, message), h('button', {type: 'button', class: 'btn', onclick: () => location.reload()}, 'Reload'));
   }
   return h('div', {class: 'error'}, error.message || 'Something went wrong.');
@@ -168,7 +208,7 @@ async function dashboard() {
     h('span', {class: 'tile-label'}, label), h('strong', {}, value));
   const decided = s.all_won + s.all_lost;
   return h('div', {},
-    head('Dashboard', h('a', {class: 'btn primary', href: '#/new'}, 'Add lead')),
+    head('Dashboard', h('a', {class: 'btn primary', href: '#/new'}, 'Add lead'), h('button', {type: 'button', class: 'btn phone-only', onclick: signOut}, 'Sign out')),
     section('Needs attention', h('div', {class: 'tiles'},
       tile('New, not opened', s.unread, '#/leads', 'blue'),
       tile('Follow-ups due', s.followups, '#/followups', 'amber'),
@@ -483,6 +523,7 @@ async function render() {
   try {
     const content = await ROUTES[page](arg);
     if (count !== renderCount) return;
+    document.body.classList.remove('signed-out');
     view.replaceChildren(content);
     window.scrollTo(0, samePage ? scroll : 0);
   } catch (error) {
@@ -497,7 +538,7 @@ async function refreshBadges() {
     const set = (el, n) => { el.textContent = n; el.hidden = !n; };
     set(document.getElementById('unread-badge'), s.unread);
     set(document.getElementById('due-badge'), s.followups + s.untouched);
-    document.getElementById('who').replaceChildren('Signed in as ', user, h('br'), h('a', {href: '/cdn-cgi/access/logout'}, 'Sign out'));
+    document.getElementById('who').replaceChildren('Signed in as ', user, h('br'), h('button', {type: 'button', class: 'link', onclick: signOut}, 'Sign out'));
   } catch {
     // The page itself already shows any sign-in problem.
   }
