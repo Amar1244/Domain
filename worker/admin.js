@@ -443,6 +443,50 @@ async function removePayment(db, data, user) {
   return reply(200, {ok: true});
 }
 
+// ---- Sales (month by month) ----
+
+// Sold = agreed price of projects won that month. Invoiced = issued invoices by issue date.
+// Received = payments by payment date. To collect = what is still unpaid on that month's projects.
+async function sales(db, monthParam) {
+  const now = new Date(Date.now() + 330 * 60e3);
+  const months = [];
+  for (let i = 11; i >= 0; i--) months.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+  const fyYear = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  const fyStart = `${fyYear}-04`, fyEnd = `${fyYear + 1}-03`;
+  const [won, invoiced, paid] = await Promise.all([
+    rows(db.prepare(`SELECT strftime('%Y-%m', won_at, '+330 minutes') AS m, COUNT(*) AS won,
+        COALESCE(SUM(agreed_amount), 0) AS sold, SUM(agreed_amount IS NULL) AS price_missing,
+        COALESCE(SUM(CASE WHEN agreed_amount IS NOT NULL THEN MAX(agreed_amount - received, 0) END), 0) AS to_collect
+      FROM (${DEALS}) WHERE stage = 'won' AND won_at IS NOT NULL GROUP BY m`)),
+    rows(db.prepare(`SELECT substr(issue_date, 1, 7) AS m, COALESCE(SUM(total), 0) AS invoiced FROM (${INVOICES}) WHERE status = 'issued' GROUP BY m`)),
+    rows(db.prepare("SELECT substr(paid_on, 1, 7) AS m, COALESCE(SUM(amount), 0) AS received, COUNT(*) AS payments FROM payments GROUP BY m")),
+  ]);
+  const pick = (list, m) => list.find(row => row.m === m) || {};
+  const row = m => {
+    const w = pick(won, m), i = pick(invoiced, m), p = pick(paid, m);
+    return {month: m, won: w.won || 0, sold: w.sold || 0, price_missing: w.price_missing || 0, to_collect: w.to_collect || 0,
+      invoiced: i.invoiced || 0, received: p.received || 0, payments: p.payments || 0};
+  };
+  const inFy = list => list.filter(r => r.m && r.m >= fyStart && r.m <= fyEnd);
+  const fy = {label: `FY ${fyYear}–${String(fyYear + 1).slice(2)}`,
+    sold: inFy(won).reduce((t, r) => t + r.sold, 0), won: inFy(won).reduce((t, r) => t + r.won, 0),
+    invoiced: inFy(invoiced).reduce((t, r) => t + r.invoiced, 0), received: inFy(paid).reduce((t, r) => t + r.received, 0)};
+  const owed = await db.prepare(`SELECT COALESCE(SUM(MAX(agreed_amount - received, 0)), 0) AS to_collect, SUM(agreed_amount IS NULL) AS price_missing
+    FROM (${DEALS}) WHERE stage = 'won' AND archived = 0`).first();
+  const result = {months: months.map(row), fy, owed: {to_collect: owed.to_collect || 0, price_missing: owed.price_missing || 0}};
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam || '') ? monthParam : null;
+  if (month) {
+    const [projects, payments] = await Promise.all([
+      rows(db.prepare(`SELECT id, name, business, client_name, project_name, service, agreed_amount, received, won_at
+        FROM (${DEALS}) WHERE stage = 'won' AND strftime('%Y-%m', won_at, '+330 minutes') = ? ORDER BY won_at`).bind(month)),
+      rows(db.prepare(`SELECT p.id, p.deal_id, p.kind, p.amount, p.paid_on, p.method, x.name, x.business, x.client_name
+        FROM payments p JOIN (${DEALS}) x ON x.id = p.deal_id WHERE substr(p.paid_on, 1, 7) = ? ORDER BY p.paid_on, p.id`).bind(month)),
+    ]);
+    result.detail = {...row(month), projects, payments};
+  }
+  return result;
+}
+
 // ---- Clients ----
 
 const CLIENT_FIELDS = {name: text(100), business: text(120), phone: text(32), email: text(200), city: text(80), notes: text(2000)};
@@ -713,6 +757,7 @@ export async function handleAdmin(request, env) {
         case 'followups': return reply(200, {ok: true, ...await followUps(db)});
         case 'payments': return reply(200, {ok: true, payments: await paymentList(db)});
         case 'reports': return reply(200, {ok: true, ...await reports(db)});
+        case 'sales': return reply(200, {ok: true, ...await sales(db, url.searchParams.get('month'))});
         case 'export': return exportCsv(db);
         case 'clients': return reply(200, {ok: true, clients: await clientList(db)});
         case 'client': {

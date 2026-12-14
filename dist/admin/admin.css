@@ -139,3 +139,36 @@ dialog{border:1px solid #d4dbeb;border-radius:16px;padding:0;max-width:min(620px
 @media(max-width:850px) and (prefers-reduced-motion:reduce){.sidebar.open{animation:none}}
 @keyframes sheet{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
 @media print{.tabbar{display:none!important}}
+
+/* Sales page */
+.sales-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-bottom:12px}
+.sales-legend span{display:inline-flex;align-items:center;gap:6px}
+.key{display:inline-block;width:11px;height:11px;border-radius:3px}
+.key.sold,.sales-bar.sold{background:#cfe0d8}
+.key.got,.sales-bar.got{background:#315d54}
+.sales-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;height:220px;align-items:stretch}
+.sales-slot{display:flex;flex-direction:column;gap:6px;min-width:0;border-radius:8px;padding:6px 2px 4px;color:var(--muted);transition:background-color .15s}
+.sales-slot:hover{background:#f6ede2}
+.sales-slot.on{background:#efe2d1}
+.sales-slot.on .sales-label{color:var(--ink);font-weight:750}
+.sales-bars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:3px;border-bottom:1px solid var(--line)}
+.sales-bar{display:block;width:min(14px,40%);border-radius:4px 4px 0 0;transition:height .25s ease-out}
+.sales-label{font-size:.72rem;text-align:center;white-space:nowrap}
+.sales-table td,.sales-table th{white-space:nowrap}
+.sales-table tbody tr.on{background:#fbf1e4}
+.sales-table tfoot th,.sales-table tfoot td{font-weight:800;border-top:2px solid var(--line);padding-top:10px;padding-bottom:10px}
+.sales-table tfoot th{text-align:left;padding-left:17px}
+.sales-flag{display:block;font-size:.72rem;color:var(--amber);font-weight:650}
+.sales-detail h3{font-size:.92rem;margin:4px 0 8px}
+.sales-detail h3:not(:first-child){margin-top:20px}
+.sales-detail .table-scroll{border:1px solid var(--line);border-radius:10px}
+@media(max-width:580px){.sales-chart{height:170px;gap:2px}.sales-label{font-size:.6rem}.sales-bar{width:42%}.sales-slot{padding-left:0;padding-right:0}}
+.sales-label .short{display:none}
+.sales-table tfoot th{background:none;color:var(--ink);font-size:.86rem}
+@media(max-width:580px){.sales-label .long{display:none}.sales-label .short{display:inline;font-size:.72rem}}
+
+/* Whole row opens the record */
+table.rows tbody tr:has(a[href^="#/"]){cursor:pointer;transition:background-color .15s}
+table.rows tbody tr:has(a[href^="#/"]):hover{background:#fbf1e4}
+article.record:has(a[href^="#/"]){cursor:pointer;transition:border-color .15s,box-shadow .15s}
+article.record:has(a[href^="#/"]):hover{border-color:#d8ad78;box-shadow:0 4px 14px rgba(20,36,34,.08)}

@@ -51,6 +51,7 @@ const ICONS = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   note: '<path d="M4 4h16v12H8l-4 4z"/>',
   back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
   more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
 };
 function icon(name, size = 17) {
@@ -879,6 +880,75 @@ async function invoicesPage(selectedId) {
 
 // ---- Payments ----
 
+// ---- Sales (month by month) ----
+
+const longMonth = month => new Date(month + '-01T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', month: 'long', year: 'numeric'});
+const shortMonth = month => new Date(month + '-01T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', month: 'short', year: '2-digit'});
+
+async function sales(month) {
+  const pickedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? month : null;
+  const {months, fy, owed, detail} = await api('sales' + (pickedMonth ? '?month=' + pickedMonth : ''));
+  const thisMonth = months.at(-1), lastMonth = months.at(-2);
+  const change = lastMonth.received ? Math.round((thisMonth.received - lastMonth.received) / lastMonth.received * 100) : null;
+
+  // Two bars a month: sold (agreed) and received.
+  const most = Math.max(1, ...months.flatMap(m => [m.sold, m.received]));
+  const height = value => Math.max(value / most * 100, value ? 3 : 0) + '%';
+  const chart = h('div', {class: 'sales-chart', role: 'img', 'aria-label': 'Sold and received, last 12 months: ' +
+      months.map(m => `${shortMonth(m.month)} sold ${inr(m.sold)}, received ${inr(m.received)}`).join('; ')},
+    months.map(m => {
+      const sold = h('span', {class: 'sales-bar sold'}), got = h('span', {class: 'sales-bar got'});
+      sold.style.height = height(m.sold);
+      got.style.height = height(m.received);
+      return h('a', {class: 'sales-slot' + (m.month === pickedMonth ? ' on' : ''), href: '#/sales/' + m.month, title: `${longMonth(m.month)}: sold ${inr(m.sold)}, received ${inr(m.received)}`},
+        h('span', {class: 'sales-bars'}, sold, got), h('span', {class: 'sales-label'}, h('span', {class: 'long'}, shortMonth(m.month)), h('span', {class: 'short', 'aria-hidden': 'true'}, shortMonth(m.month).charAt(0))));
+    }));
+  const legend = h('div', {class: 'sales-legend'}, h('span', {}, h('i', {class: 'key sold'}), 'Sold (agreed price)'), h('span', {}, h('i', {class: 'key got'}), 'Received'));
+
+  const totals = {won: sum(months.map(m => m.won)), sold: sum(months.map(m => m.sold)), invoiced: sum(months.map(m => m.invoiced)),
+    received: sum(months.map(m => m.received)), to_collect: sum(months.map(m => m.to_collect))};
+  const monthTable = h('div', {class: 'table-scroll'}, h('table', {class: 'rows sales-table', 'aria-label': 'Sales by month'},
+    h('thead', {}, h('tr', {}, ['Month', 'Won', 'Sold', 'Invoiced', 'Received', 'Still to collect'].map((label, i) => h('th', {scope: 'col', class: i ? 'currency' : null}, label)))),
+    h('tbody', {}, months.slice().reverse().map(m => h('tr', {class: m.month === pickedMonth ? 'on' : null},
+      h('td', {}, link('#/sales/' + m.month, longMonth(m.month))),
+      h('td', {class: 'currency'}, m.won || '–'),
+      h('td', {class: 'currency'}, m.sold ? inr(m.sold) : '–', m.price_missing ? h('small', {class: 'sales-flag'}, `+ ${m.price_missing} no price`) : null),
+      h('td', {class: 'currency'}, m.invoiced ? inr(m.invoiced) : '–'),
+      h('td', {class: 'currency'}, m.received ? inr(m.received) : '–'),
+      h('td', {class: 'currency'}, m.to_collect ? inr(m.to_collect) : '–')))),
+    h('tfoot', {}, h('tr', {}, h('th', {scope: 'row'}, '12 months'),
+      ...[totals.won, inr(totals.sold), inr(totals.invoiced), inr(totals.received), inr(totals.to_collect)].map(v => h('td', {class: 'currency'}, v))))));
+
+  let monthPanel = null;
+  if (detail) {
+    const d = detail;
+    const projectRows = d.projects.map(x => [link('#/project/' + x.id, projectTitle(x)), x.project_name || x.service || '–',
+      x.agreed_amount == null ? badge('No price', 'orange') : inr(x.agreed_amount), inr(x.received),
+      x.agreed_amount == null ? badge('Unknown', 'orange') : inr(Math.max(x.agreed_amount - x.received, 0))]);
+    const paymentRows = d.payments.map(x => [day(x.paid_on), link('#/project/' + x.deal_id, projectTitle(x)), KINDS[x.kind] || x.kind, x.method || '–', inr(x.amount)]);
+    monthPanel = panel(longMonth(d.month), `${plural(d.won, 'project')} won · ${inr(d.sold)} sold · ${inr(d.invoiced)} invoiced · ${inr(d.received)} received`,
+      h('div', {class: 'panel-body sales-detail'},
+        h('h3', {}, 'Projects won'),
+        d.projects.length ? table([['Client'], ['Project'], ['Agreed', 1], ['Received', 1], ['Balance', 1]], projectRows, 'Projects won in ' + longMonth(d.month)) : empty('No projects won this month.'),
+        h('h3', {}, 'Payments received'),
+        d.payments.length ? table([['Date'], ['Client'], ['Type'], ['Method'], ['Amount', 1]], paymentRows, 'Payments received in ' + longMonth(d.month)) : empty('No payments this month.')),
+      link('#/sales', 'Close'));
+  }
+
+  return h('div', {},
+    pagehead('Insights', 'Sales', 'Month by month: what you sold, invoiced and received.'),
+    h('div', {class: 'stats'},
+      stat('#/sales/' + thisMonth.month, 'Received this month', inr(thisMonth.received),
+        change == null ? plural(thisMonth.payments, 'payment') : `${change >= 0 ? '+' : ''}${change}% vs ${shortMonth(lastMonth.month)}`, 'cash', 'green'),
+      stat('#/sales/' + thisMonth.month, 'Sold this month', inr(thisMonth.sold), plural(thisMonth.won, 'project') + ' won' + (thisMonth.price_missing ? `, ${thisMonth.price_missing} without price` : ''), 'box', 'violet'),
+      stat('#/payments', fy.label + ' received', inr(fy.received), `${inr(fy.sold)} sold · ${plural(fy.won, 'project')}`, 'chart'),
+      stat('#/payments', 'Still to collect', inr(owed.to_collect), owed.price_missing ? plural(owed.price_missing, 'project') + ' missing a price' : 'On all won projects', 'alert', 'orange', owed.price_missing ? 'emph' : null)),
+    h('div', {class: 'stack'},
+      monthPanel,
+      panel('Last 12 months', 'Tap a month to see its projects and payments.', h('div', {class: 'panel-body'}, legend, chart)),
+      panel('Month by month', 'Sold counts projects by the month they were won. Received counts payments by their date.', monthTable)));
+}
+
 async function payments() {
   const [{payments: list}, {deals}, {settings}] = await Promise.all([api('payments'), api('deals?view=projects'), api('settings')]);
   const month = todayIndia().slice(0, 7);
@@ -951,13 +1021,13 @@ async function settings() {
 
 const NAV = [
   ['Overview', [['', 'Dashboard', 'dash'], ['leads', 'Leads', 'people'], ['clients', 'Clients', 'client'], ['projects', 'Projects', 'box'], ['followups', 'Follow-ups', 'clock']]],
-  ['Billing', [['invoices', 'Invoices', 'bill'], ['payments', 'Payments', 'cash'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'settings']]],
+  ['Billing', [['invoices', 'Invoices', 'bill'], ['payments', 'Payments', 'cash'], ['sales', 'Sales', 'trend'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'settings']]],
 ];
 const ROUTES = {'': dashboard, leads, lead: leadPage, new: newLead, clients, client: clientPage, projects, project: projectPage,
-  followups, invoices: invoicesPage, payments, reports, settings};
+  followups, invoices: invoicesPage, payments, sales, reports, settings};
 const SECTION = {lead: 'leads', new: 'leads', client: 'clients', project: 'projects'};
 const TITLES = {'': 'Dashboard', leads: 'Leads', lead: 'Lead', new: 'Add lead', clients: 'Clients', client: 'Client', projects: 'Projects', project: 'Project',
-  followups: 'Follow-ups', invoices: 'Invoices', payments: 'Payments', reports: 'Reports', settings: 'Settings'};
+  followups: 'Follow-ups', invoices: 'Invoices', payments: 'Payments', sales: 'Sales', reports: 'Reports', settings: 'Settings'};
 let badges = {followups: 0, leads: 0};
 // Bottom tabs on phones; "More" opens the full menu.
 const TABS = [['', 'Home', 'dash'], ['leads', 'Leads', 'people'], ['projects', 'Projects', 'box'], ['invoices', 'Invoices', 'bill']];
@@ -992,8 +1062,8 @@ function noteVisit() {
   if (trail.at(-2) === location.hash) trail.pop();
   else if (trail.at(-1) !== location.hash) trail.push(location.hash);
 }
-function drawCrumbs(page) {
-  const parent = PARENT[page] ?? null;
+function drawCrumbs(page, arg) {
+  const parent = PARENT[page] ?? (page === 'sales' && arg ? 'sales' : null);
   const link = document.getElementById('crumb-parent');
   back.hidden = parent == null;
   link.hidden = document.getElementById('crumb-parent-sep').hidden = parent == null;
@@ -1002,7 +1072,7 @@ function drawCrumbs(page) {
     back.setAttribute('aria-label', 'Back to ' + TITLES[parent]);
     link.textContent = TITLES[parent];
   }
-  document.getElementById('crumb').textContent = TITLES[page];
+  document.getElementById('crumb').textContent = page === 'sales' && /^\d{4}-\d{2}$/.test(arg || '') ? longMonth(arg) : TITLES[page];
 }
 
 const menu = document.getElementById('menu');
@@ -1034,7 +1104,7 @@ async function render() {
   menu.setAttribute('aria-expanded', 'false');
   document.body.classList.remove('menu-open');
   noteVisit();
-  drawCrumbs(page);
+  drawCrumbs(page, arg);
   drawNav(current);
   const count = ++renderCount;
   const scroll = window.scrollY;
@@ -1069,6 +1139,17 @@ async function refreshBadges(current) {
     // The page itself already shows any sign-in problem.
   }
 }
+
+// A click anywhere on a list row or client card opens that row's record (its first link), unless a button or link was clicked.
+document.addEventListener('click', event => {
+  const row = event.target.closest('table.rows tbody tr, article.record');
+  if (!row || event.target.closest('a, button, input, select, textarea, label, summary')) return;
+  if (window.getSelection()?.toString()) return;
+  const target = row.querySelector('a[href^="#/"]');
+  if (!target) return;
+  if (event.ctrlKey || event.metaKey) window.open(target.href, '_blank');
+  else location.hash = target.getAttribute('href');
+});
 
 window.addEventListener('hashchange', render);
 render();
