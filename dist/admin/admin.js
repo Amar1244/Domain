@@ -1006,6 +1006,13 @@ function editProjectForm(d, clientsList) {
   return form;
 }
 
+function editPaymentPicker(paid) {
+  if (paid.length === 1) return openDialog('Edit payment', paymentEditForm(paid[0]));
+  openDialog('Which payment?', h('ul', {class: 'mini-list'}, paid.map(p => h('li', {},
+    h('div', {}, h('b', {}, inr(p.amount)), ' ', KINDS[p.kind], h('small', {}, [day(p.paid_on), p.method].filter(Boolean).join(' · '))),
+    h('button', {type: 'button', class: 'btn small', onclick: () => openDialog('Edit payment', paymentEditForm(p))}, 'Edit')))));
+}
+
 async function projectPage(id) {
   const [{deal: d, notes, payments: paid, activity, items, invoices}, {clients: clientsList}] = await Promise.all([
     api('deal?id=' + encodeURIComponent(id || '')), api('clients')]);
@@ -1023,8 +1030,7 @@ async function projectPage(id) {
       h('h2', {}, d.next_action || 'No next action set'),
       h('p', {}, d.waiting_on ? 'Waiting on: ' + d.waiting_on : 'Not waiting on anyone.'),
       h('div', {class: 'action-row'}, h('button', {type: 'button', class: 'btn primary', onclick: edit}, 'Edit project'),
-        action('New invoice', 'light', () => newInvoiceDialog(d.id), 'plus'),
-        h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Record a payment', paymentForm(d))}, 'Record payment'))),
+        paid.length ? h('button', {type: 'button', class: 'btn', onclick: () => editPaymentPicker(paid)}, 'Edit payment') : null)),
     h('dl', {class: 'project-facts'}, facts.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))));
   const demo = panel('Demo link', 'Share progress with the client.', h('div', {class: 'panel-body'},
     d.demo_url ? h('a', {class: 'btn', href: d.demo_url, target: '_blank', rel: 'noopener noreferrer'}, 'Open demo link')
