@@ -42,6 +42,10 @@ The chat widget stores name and phone in `chat_leads` as soon as the visitor sen
 
 `/admin` (files in `dist/admin/`) lists every enquiry and chat lead and tracks stage, follow-ups, project work and payments. Its data comes from `/api/admin/*` in `worker/admin.js`, which uses the `deals`, `payments`, `deal_notes` and `activity_log` tables in `worker/schema.sql`. Website enquiries and chat leads get a `deals` row automatically the first time the admin loads after they arrive.
 
+Sections: Dashboard, Leads, Clients, Projects, Follow-ups, Invoices, Payments, Reports and Settings. Marking a lead as Won creates its client and adds a handover checklist. Invoices are numbered `INV-YYYY-NNN`; a payment already recorded for a project (such as an advance) is *applied* to an invoice rather than recorded again, so cash received is never counted twice. A project with no agreed price shows its balance as unknown. Invoices print only the business details entered in Settings, and no tax is calculated.
+
+Clients, invoices, checklists and settings need the tables in `worker/migrations/002-admin-clients-invoices.sql`. Run that file once in the D1 console for `hinexus` **before** deploying this admin version (it only adds tables and columns; running it a second time just reports that the columns already exist).
+
 Sign-in is a username and password checked by the Worker. It needs three secrets on the `domain` Worker: `ADMIN_USERNAME`, `ADMIN_PASSWORD` (at least 12 characters) and `SESSION_SECRET` (a long random string). Until all three are set, the admin API refuses every request. A session lasts 12 hours; changing the password signs out every device. Five wrong passwords from one connection, or thirty in total, pause sign-in for 15 minutes (`admin_login_failures`).
 
 Keep these as secrets, not in `wrangler.jsonc`, because this repository is public.

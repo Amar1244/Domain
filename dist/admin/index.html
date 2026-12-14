@@ -4,27 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#142422">
 <title>Admin | HiNexus</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/admin/admin.css">
 <script src="/admin/admin.js" defer></script>
 </head>
 <body>
+<div id="app">
 <div class="shell">
-<aside class="side">
-<a class="logo" href="#/"><img src="/assets/images/wordmark.png" width="600" height="146" alt="HiNexus"><span>Admin</span></a>
-<nav id="nav" aria-label="Admin">
-<a href="#/" data-route="dashboard">Dashboard</a>
-<a href="#/leads" data-route="leads">Leads <b id="unread-badge" hidden></b></a>
-<a href="#/projects" data-route="projects">Projects</a>
-<a href="#/payments" data-route="payments">Payments</a>
-<a href="#/followups" data-route="followups">Follow-ups <b id="due-badge" hidden></b></a>
-<a href="#/reports" data-route="reports">Reports</a>
-</nav>
-<p class="who" id="who"></p>
+<aside class="sidebar" id="sidebar">
+<a class="brand" href="#/"><span class="studio-brand-lockup"><img src="/admin/hinexus-logo.png" alt="HiNexus" width="134" height="37"><span class="subbrand">STUDIO ADMIN</span></span></a>
+<nav id="nav" aria-label="Admin sections"></nav>
+<div class="side-foot"><div class="side-note" id="who"></div></div>
 </aside>
-<main id="view"><p class="loading">Loading…</p></main>
+<div class="main-wrap">
+<header class="topbar"><div class="crumbs"><button type="button" class="btn menu-toggle" id="menu" aria-label="Show menu" aria-controls="sidebar" aria-expanded="false"></button><span class="studio-crumb">Studio /</span><b id="crumb">Dashboard</b></div><div class="top-right" id="top-right"></div></header>
+<main class="main" id="view"><p class="loading">Loading…</p></main>
 </div>
-<div id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+</div>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="print" aria-hidden="true"></div>
 </body>
 </html>

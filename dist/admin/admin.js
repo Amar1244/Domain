@@ -1,10 +1,13 @@
 'use strict';
-// HiNexus admin. All data comes from /api/admin/* (worker/admin.js).
-// Anything a visitor typed is added with textContent, never as HTML.
+// HiNexus admin. All data comes from /api/admin/* (worker/admin.js); nothing is kept in the browser.
+// Anything a visitor or client typed is added with textContent, never as HTML.
+// Layout and styles follow the approved preview design (admin.css).
 
 const view = document.getElementById('view');
 const STAGES = {new: 'New', contacted: 'Contacted', quoted: 'Quoted', won: 'Won', lost: 'Lost', spam: 'Spam'};
+const STAGE_TONE = {new: 'blue', contacted: 'orange', quoted: 'violet', won: 'green', lost: '', spam: 'red'};
 const WORK = {not_started: 'Not started', in_progress: 'In progress', client_review: 'Client review', submitted: 'Submitted', completed: 'Completed'};
+const WORK_TONE = {not_started: '', in_progress: 'blue', client_review: 'violet', submitted: 'orange', completed: 'green'};
 const KINDS = {advance: 'Advance', part: 'Part payment', final: 'Final payment'};
 const SOURCES = {enquiry: 'Website form', chat: 'Chat', manual: 'Added by hand'};
 const SERVICES = ['Website development', 'Software & Chatbots', 'AI Applications', 'AI Automations', 'Still deciding', 'AI', 'Other'];
@@ -27,36 +30,107 @@ function h(tag, props, ...kids) {
   return el;
 }
 
+// Fixed icon shapes from the design (no user text goes in here).
+const ICONS = {
+  dash: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4"/><circle cx="9" cy="7" r="4"/><path d="M16 3a4 4 0 0 1 0 8"/>',
+  client: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16a3 3 0 0 1 6 0m3-7h3m-3 5h3"/>',
+  box: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18m-11 0v2h4v-2"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bill: '<path d="M6 3h8l4 4v14H6V3Zm8 0v5h4m-9 4h6m-6 4h6"/>',
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01m11.99 0h.01"/>',
+  chart: '<path d="M3 3v18h18M8 16v-3m5 3V9m5 7V5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .4 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.4 1.7 1.7 0 0 0-1.1 1.6v.1a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.4l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .4-1.9 1.7 1.7 0 0 0-1.6-1.1h-.1a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.4-1.9l-.1-.1a2 2 0 0 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.4 1.7 1.7 0 0 0 1.1-1.6v-.1a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1.1 1.6 1.7 1.7 0 0 0 1.9-.4l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.4 1.9 1.7 1.7 0 0 0 1.6 1.1h.1a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1.1Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  alert: '<path d="M12 8v5m0 3h.01"/><circle cx="12" cy="12" r="9"/>',
+  print: '<path d="M6 9V3h12v6m-12 8H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h.01"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  note: '<path d="M4 4h16v12H8l-4 4z"/>',
+};
+function icon(name, size = 17) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+    'stroke-width': 1.65, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'})) svg.setAttribute(k, v);
+  svg.innerHTML = ICONS[name] || '';
+  return svg;
+}
+
 const inr = amount => '₹' + Number(amount || 0).toLocaleString('en-IN');
 const when = stamp => stamp ? new Date(stamp.replace(' ', 'T') + 'Z').toLocaleString('en-IN', {
   timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'
 }) : '';
 const day = date => date ? new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric'}) : '';
-const monthName = month => new Date(month + '-01T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', month: 'short', year: 'numeric'});
+const dayOf = stamp => stamp ? new Date(new Date(stamp.replace(' ', 'T') + 'Z').getTime() + 330 * 60e3).toISOString().slice(0, 10) : '';
+const monthName = month => new Date(month + '-01T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', month: 'short'});
 const todayIndia = () => new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
-const badge = (map, key, prefix) => h('span', {class: `badge ${prefix}-${key}`}, map[key] || key);
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n, word, many) => `${n} ${n === 1 ? word : many || word + 's'}`;
+const badge = (label, tone) => h('span', {class: 'badge ' + (tone || '')}, label);
+const stageBadge = key => badge(STAGES[key] || key, STAGE_TONE[key]);
+const workBadge = key => badge(WORK[key] || key, WORK_TONE[key]);
+const link = (href, label, cls) => h('a', {class: cls || 'text-link', href}, label);
+const sum = list => list.reduce((total, n) => total + (n || 0), 0);
 
-const head = (title, ...extra) => {
+// A missing agreed price means the balance is unknown, even when payments exist.
+const balanceOf = deal => deal.agreed_amount == null ? null : Math.max(deal.agreed_amount - deal.received, 0);
+const balanceCell = deal => deal.agreed_amount == null ? badge('Unknown', 'orange') : inr(balanceOf(deal));
+const agreedCell = deal => deal.agreed_amount == null ? badge('Not set', 'orange') : inr(deal.agreed_amount);
+const projectTitle = deal => deal.client_name || deal.business || deal.name || '(no name)';
+const isOverdue = deal => deal.due_date && deal.due_date < todayIndia() && !['submitted', 'completed'].includes(deal.work_status);
+
+function invoiceState(inv) {
+  if (inv.status === 'void') return ['Void', ''];
+  if (inv.status === 'draft') return ['Draft', ''];
+  const due = Math.max(inv.total - inv.paid, 0);
+  if (inv.total > 0 && due === 0) return ['Paid', 'green'];
+  if (inv.due_date && inv.due_date < todayIndia()) return ['Overdue', 'red'];
+  return inv.paid > 0 ? ['Part paid', 'orange'] : ['Unpaid', 'blue'];
+}
+const invoiceBadge = inv => badge(...invoiceState(inv));
+
+function pagehead(kicker, title, desc, ...tools) {
   document.title = title + ' | HiNexus admin';
-  return h('div', {class: 'page-head'}, h('h1', {}, title), extra.length ? h('div', {class: 'actions'}, extra) : null);
-};
-const section = (title, ...kids) => h('section', {}, title ? h('h2', {}, title) : null, kids);
+  return h('header', {class: 'pagehead'},
+    h('div', {}, h('div', {class: 'section-kicker'}, kicker), h('h1', {}, title), desc ? h('p', {}, desc) : null),
+    tools.length ? h('div', {class: 'action-row'}, tools) : null);
+}
+function panel(title, sub, body, action) {
+  return h('section', {class: 'panel'},
+    h('div', {class: 'panel-head'}, h('div', {}, h('h2', {}, title), sub ? h('p', {}, sub) : null), action || null), body);
+}
 const empty = message => h('p', {class: 'empty'}, message);
-const field = (label, control) => h('label', {class: 'field'}, h('span', {}, label), control);
+function stat(href, label, value, note, iconName, tone, noteClass) {
+  return h('a', {class: 'stat', href},
+    h('div', {class: 'stat-top'}, label, h('span', {class: 'stat-icon ' + (tone || '')}, icon(iconName))),
+    h('div', {class: 'stat-value'}, value), h('span', {class: 'stat-note' + (noteClass ? ' ' + noteClass : '')}, note));
+}
+function queueItem(href, title, sub, iconName, tone, tag) {
+  return h('a', {class: 'queue-item', href}, h('span', {class: 'tileicon ' + (tone || '')}, icon(iconName)),
+    h('span', {class: 'queue-text'}, h('b', {}, title), h('span', {}, sub)), tag || null);
+}
+function table(headers, rows, caption) {
+  if (!rows.length) return empty('Nothing to show yet.');
+  return h('div', {class: 'table-scroll'}, h('table', {class: 'rows', 'aria-label': caption || 'Records'},
+    h('thead', {}, h('tr', {}, headers.map(([label, money]) => h('th', {scope: 'col', class: money ? 'currency' : null}, label)))),
+    h('tbody', {}, rows.map(cells => h('tr', {}, cells.map((cell, i) => h('td', {class: headers[i]?.[1] ? 'currency' : null}, cell)))))));
+}
+const field = (label, control, wide) => h('label', {class: wide ? 'span2' : null}, label, control);
 function input(name, value, attrs) {
   const el = h('input', {name, ...attrs});
   el.value = value ?? '';
   return el;
 }
-const amountInput = (name, value) => input(name, value, {type: 'number', min: 0, max: 1000000000, step: 1, inputmode: 'numeric'});
+const amountInput = (name, value, attrs) => input(name, value, {type: 'number', min: 0, max: 1000000000, step: 1, inputmode: 'numeric', ...attrs});
 function textarea(name, value, attrs) {
-  const el = h('textarea', {name, rows: 4, ...attrs});
+  const el = h('textarea', {name, rows: 3, ...attrs});
   el.value = value ?? '';
   return el;
 }
-function select(name, options, value) {
-  const el = h('select', {name}, options.map(([key, label]) => h('option', {value: key}, label)));
+function select(name, options, value, attrs) {
+  const el = h('select', {name, ...attrs}, options.map(([key, label]) => h('option', {value: key}, label)));
   el.value = value ?? '';
   return el;
 }
@@ -65,13 +139,11 @@ function serviceSelect(value) {
   return select('service', [['', 'Not set'], ...options.map(s => [s, s])], value);
 }
 
-function toast(message, bad) {
+function toast(message) {
   const box = document.getElementById('toast');
   box.textContent = message;
-  box.classList.toggle('bad', !!bad);
-  box.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { box.hidden = true; }, 3200);
+  toast.timer = setTimeout(() => { box.textContent = ''; }, 3400);
 }
 
 class SignedOut extends Error {}
@@ -97,14 +169,16 @@ async function api(path, body) {
 function signInForm() {
   document.title = 'Sign in | HiNexus admin';
   document.body.classList.add('signed-out');
-  const message = h('p', {class: 'login-error', role: 'alert'});
+  const message = h('p', {class: 'form-error', role: 'alert'});
   const button = h('button', {type: 'submit', class: 'btn primary'}, 'Sign in');
   const form = h('form', {class: 'panel login'},
+    h('img', {src: '/admin/hinexus-logo.png', alt: 'HiNexus', width: 150, height: 41}),
     h('h1', {}, 'Sign in'),
-    field('Username', input('username', '', {autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true})),
-    field('Password', input('password', '', {type: 'password', autocomplete: 'current-password', required: true})),
+    h('div', {class: 'form-grid'},
+      field('Username', input('username', '', {autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true})),
+      field('Password', input('password', '', {type: 'password', autocomplete: 'current-password', required: true}))),
     message,
-    h('div', {class: 'actions'}, button));
+    h('div', {class: 'dialog-actions'}, button));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     button.disabled = true;
@@ -136,23 +210,22 @@ async function signOut() {
 
 function errorBox(error) {
   if (error instanceof SignedOut && error.message === 'signin') return signInForm();
-  if (error instanceof SignedOut) {
-    const message = error.message === 'setup'
-      ? 'The admin sign-in is not set up yet. Add the three admin secrets to the Worker, then reload this page.'
-      : 'Could not reach the server. Check your connection, then reload.';
-    return h('div', {class: 'error'}, h('p', {}, message), h('button', {type: 'button', class: 'btn', onclick: () => location.reload()}, 'Reload'));
-  }
-  return h('div', {class: 'error'}, error.message || 'Something went wrong.');
+  const message = error instanceof SignedOut
+    ? error.message === 'setup' ? 'The admin sign-in is not set up yet. Add the three admin secrets to the Worker, then reload this page.'
+      : 'Could not reach the server. Check your connection, then reload.'
+    : error.message || 'Something went wrong.';
+  return h('div', {class: 'callout'}, icon('alert'), h('span', {}, message, ' ',
+    h('button', {type: 'button', class: 'btn small', onclick: () => location.reload()}, 'Reload')));
 }
 
 function fail(error) {
-  if (error instanceof SignedOut) view.replaceChildren(errorBox(error));
-  else toast(error.message || 'Something went wrong.', true);
+  if (error instanceof SignedOut) { closeDialog(); view.replaceChildren(errorBox(error)); }
+  else toast(error.message || 'Something went wrong.');
 }
 
 // A button that stays disabled while its action runs.
-function action(label, kind, run) {
-  const button = h('button', {type: 'button', class: 'btn ' + (kind || '')}, label);
+function action(label, cls, run, iconName) {
+  const button = h('button', {type: 'button', class: 'btn ' + (cls || '')}, iconName ? icon(iconName) : null, label);
   button.addEventListener('click', async () => {
     button.disabled = true;
     try { await run(); } catch (error) { fail(error); }
@@ -165,69 +238,219 @@ function onSubmit(form, run) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = form.querySelector('[type=submit]');
-    button.disabled = true;
+    if (button) button.disabled = true;
     try { await run(Object.fromEntries(new FormData(form)), form); } catch (error) { fail(error); }
-    button.disabled = false;
+    if (button) button.disabled = false;
   });
 }
 
-// Only the fields that differ from what the lead already has.
-function changedFields(deal, data) {
+// Only the fields that differ from what is saved.
+function changedFields(saved, data) {
   const changes = {};
   for (const [key, value] of Object.entries(data)) {
-    if (String(deal[key] ?? '') !== value.trim()) changes[key] = value;
+    if (String(saved[key] ?? '') !== String(value).trim()) changes[key] = value;
   }
   return changes;
 }
 
-function leadRow(deal, extra) {
-  return h('li', {}, h('a', {class: 'row' + (deal.read_at ? '' : ' unread'), href: '#/lead/' + deal.id},
-    h('span', {class: 'row-main'},
-      h('strong', {}, deal.name || '(no name)'),
-      deal.read_at ? null : h('span', {class: 'sr'}, 'Not opened yet'),
-      h('span', {class: 'muted small'}, [deal.service, SOURCES[deal.source], deal.phone].filter(Boolean).join(' · '))),
-    h('span', {class: 'row-side'}, badge(STAGES, deal.stage, 'stage'), h('span', {class: 'muted small'}, extra || when(deal.created_at)))));
+// ---- Dialog and printing ----
+
+const dialogBox = document.getElementById('dialog');
+function openDialog(title, body) {
+  dialogBox.replaceChildren(
+    h('div', {class: 'dialog-head'}, h('h2', {id: 'dialog-title'}, title),
+      h('button', {type: 'button', class: 'btn', 'aria-label': 'Close', onclick: closeDialog}, icon('close'))),
+    h('div', {class: 'dialog-body'}, body));
+  if (!dialogBox.open) dialogBox.showModal();
+  dialogBox.querySelector('input, select, textarea')?.focus();
 }
-const leadList = deals => h('ul', {class: 'list'}, deals.map(deal => leadRow(deal)));
+function closeDialog() { if (dialogBox.open) dialogBox.close(); }
 
-function table(headers, rows) {
-  return h('div', {class: 'table'}, h('table', {},
-    h('thead', {}, h('tr', {}, headers.map(([label, num]) => h('th', {class: num ? 'num' : null, scope: 'col'}, label)))),
-    h('tbody', {}, rows.map(cells => h('tr', {}, cells.map((cell, i) => h('td', {class: headers[i][1] ? 'num' : null}, cell)))))));
+async function printDocument(paper) {
+  const area = document.getElementById('print');
+  area.replaceChildren(paper);
+  for (const img of area.querySelectorAll('img')) { try { await img.decode(); } catch { /* print anyway */ } }
+  window.print();
 }
 
-const isOverdue = deal => deal.due_date && deal.due_date < todayIndia() && !['submitted', 'completed'].includes(deal.work_status);
-const dueCell = deal => deal.due_date ? h('span', {class: isOverdue(deal) ? 'overdue' : null}, day(deal.due_date) + (isOverdue(deal) ? ' · overdue' : '')) : '';
-const balanceOf = deal => Math.max((deal.agreed_amount || 0) - deal.received, 0);
+function paperDocument({title, number, settings, partyLabel, party, partyLines, dates, rows, totals, notes, isVoid}) {
+  const s = settings || {};
+  const brandName = s.business_name && s.business_name !== 'HiNexus' ? h('div', {class: 'paper-brand'}, s.business_name)
+    : h('img', {class: 'invoice-logo', src: '/admin/hinexus-logo.png', alt: 'HiNexus', width: 154, height: 42});
+  const from = [s.address, s.phone, s.email, s.website || 'hinexus.in', s.gstin ? 'GSTIN: ' + s.gstin : null].filter(Boolean).join('\n');
+  return h('article', {class: 'paper'},
+    h('div', {class: 'paper-top'},
+      h('div', {}, brandName, h('small', {class: 'paper-lines'}, from)),
+      h('div', {class: 'paper-title'}, h('h2', {}, title), h('strong', {}, number), isVoid ? h('div', {}, h('span', {class: 'void-stamp'}, 'VOID')) : null)),
+    h('div', {class: 'paper-meta'},
+      h('div', {}, h('h3', {}, partyLabel), h('b', {}, party), partyLines ? h('br') : null, partyLines ? h('small', {class: 'paper-lines'}, partyLines) : null),
+      h('dl', {}, dates.flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]))),
+    h('table', {class: 'paper-items'},
+      h('thead', {}, h('tr', {}, h('th', {scope: 'col'}, 'Services provided'), h('th', {scope: 'col', class: 'currency'}, 'Qty'),
+        h('th', {scope: 'col', class: 'currency'}, 'Rate'), h('th', {scope: 'col', class: 'currency'}, 'Amount'))),
+      h('tbody', {}, rows.map(r => h('tr', {}, h('td', {}, r.description), h('td', {class: 'currency'}, r.qty),
+        h('td', {class: 'currency'}, inr(r.rate)), h('td', {class: 'currency'}, inr(r.qty * r.rate)))))),
+    h('table', {class: 'paper-totals'}, h('tbody', {}, totals.map(([label, value]) => h('tr', {}, h('td', {}, label), h('td', {class: 'currency'}, value))))),
+    notes.length ? h('div', {class: 'paper-note'}, notes.map(([label, value]) => h('p', {}, h('strong', {}, label + ': '), h('span', {class: 'paper-lines'}, value)))) : null);
+}
 
-// ---- Pages ----
+function invoicePaper(detail) {
+  const {invoice: inv, items, deal, settings} = detail;
+  const due = Math.max(inv.total - inv.paid, 0);
+  return paperDocument({
+    title: inv.status === 'draft' ? 'Draft invoice' : 'Invoice', number: inv.number, settings, isVoid: inv.status === 'void',
+    partyLabel: 'Bill to', party: projectTitle(deal),
+    partyLines: [deal.client_name && deal.business && deal.business !== deal.client_name ? deal.business : null, deal.project_name || deal.service].filter(Boolean).join('\n'),
+    dates: [['Issue date', day(inv.issue_date)], ['Due date', inv.due_date ? day(inv.due_date) : 'On receipt']],
+    rows: items,
+    totals: [['Invoice total', inr(inv.total)], ['Already paid', inr(inv.paid)], ['Balance due', inr(due)]],
+    notes: [inv.terms ? ['Payment terms', inv.terms] : null, settings?.payment_details ? ['How to pay', settings.payment_details] : null].filter(Boolean),
+  });
+}
+
+function receiptPaper(payment, settings) {
+  return paperDocument({
+    title: 'Payment receipt', number: 'RCPT-' + String(payment.id).padStart(4, '0'), settings,
+    partyLabel: 'Received from', party: projectTitle(payment), partyLines: payment.project_name || '',
+    dates: [['Received', day(payment.paid_on)], ['Method', payment.method || 'Not recorded']],
+    rows: [{description: `${KINDS[payment.kind]}${payment.invoice_number ? ' for ' + payment.invoice_number : ''}`, qty: 1, rate: payment.amount}],
+    totals: [['Amount received', inr(payment.amount)]],
+    notes: payment.note ? [['Note', payment.note]] : [],
+  });
+}
+
+// ---- Shared forms ----
+
+function paymentForm(deal, {invoiceId, unapplied} = {}) {
+  const form = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Type', select('kind', Object.entries(KINDS), deal.received ? 'part' : 'advance')),
+      field('Amount (₹)', input('amount', '', {type: 'number', min: 1, max: 1000000000, step: 1, inputmode: 'numeric', required: true})),
+      field('Date received', input('paid_on', todayIndia(), {type: 'date', required: true})),
+      field('Method', select('method', [['', 'Not set'], ...METHODS.map(m => [m, m])], 'UPI')),
+      field('Note', input('note', '', {maxlength: 300}), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
+      h('button', {type: 'submit', class: 'btn primary'}, 'Record payment')));
+  onSubmit(form, async data => {
+    await api('payment', {deal_id: deal.id, invoice_id: invoiceId || null, ...data});
+    closeDialog();
+    toast('Payment recorded');
+    await render();
+  });
+  const intro = invoiceId && unapplied?.length
+    ? h('p', {class: 'form-note'}, 'Money already received for this project can be applied from the invoice instead, so it is not counted twice.')
+    : h('p', {class: 'form-note'}, 'Record money you have actually received.');
+  return h('div', {}, intro, form);
+}
+
+async function newInvoiceDialog(dealId) {
+  if (dealId) {
+    const {id} = await api('invoice-create', {deal_id: dealId});
+    toast('Draft invoice created');
+    location.hash = '#/invoices/' + id;
+    return;
+  }
+  const {deals} = await api('deals?view=projects');
+  if (!deals.length) return openDialog('New invoice', empty('Invoices belong to a project. Mark a lead as Won first.'));
+  const form = h('form', {},
+    h('div', {class: 'form-grid'}, field('Project', select('deal_id', deals.map(d => [String(d.id), `${projectTitle(d)} · ${d.project_name || d.service || 'Project'}`]), String(deals[0].id)), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
+      h('button', {type: 'submit', class: 'btn primary'}, 'Create draft')));
+  onSubmit(form, async data => {
+    const {id} = await api('invoice-create', {deal_id: Number(data.deal_id)});
+    closeDialog();
+    toast('Draft invoice created');
+    location.hash = '#/invoices/' + id;
+  });
+  openDialog('New invoice', form);
+}
+
+// ---- Dashboard ----
 
 async function dashboard() {
-  const [{summary: s}, {deals}] = await Promise.all([api('summary'), api('deals?view=leads')]);
-  const tile = (label, value, href, tone) => h(href ? 'a' : 'div', {class: 'tile' + (tone && value ? ' ' + tone : ''), href},
-    h('span', {class: 'tile-label'}, label), h('strong', {}, value));
-  const decided = s.all_won + s.all_lost;
+  const [{summary: s}, {deals: projects}, follow, {invoices}, {months}] = await Promise.all([
+    api('summary'), api('deals?view=projects'), api('followups'), api('invoices'), api('reports')]);
+  const issued = invoices.filter(i => i.status === 'issued');
+  const overdueInv = issued.filter(i => invoiceState(i)[0] === 'Overdue');
+  const missingPrice = projects.filter(d => d.agreed_amount == null);
+  const lateWork = projects.filter(isOverdue);
+  const reviews = projects.filter(d => d.work_status === 'client_review');
+
+  // "Start here": the next things to move forward, most urgent first.
+  const jobs = [
+    ...overdueInv.map(i => ({tag: 'Collect', icon: 'bill', tone: 'orange', title: `${i.number} is overdue`, who: `${projectTitle(i)} · ${inr(i.total - i.paid)} due`, href: '#/invoices/' + i.id, button: 'Open invoice'})),
+    ...follow.due.map(d => ({tag: 'Follow up', icon: 'clock', tone: '', title: d.name || '(no name)', who: d.next_follow_up < todayIndia() ? 'Follow-up was due ' + day(d.next_follow_up) : 'Follow-up due today', href: '#/lead/' + d.id, button: 'Open lead'})),
+    ...follow.untouched.map(d => ({tag: 'Reply', icon: 'people', tone: 'violet', title: d.name || '(no name)', who: 'New lead from ' + when(d.created_at), href: '#/lead/' + d.id, button: 'Open lead'})),
+    ...lateWork.map(d => ({tag: 'Delivery', icon: 'box', tone: 'orange', title: projectTitle(d), who: 'Was due ' + day(d.due_date), href: '#/project/' + d.id, button: 'Open project'})),
+    ...missingPrice.map(d => ({tag: 'Price', icon: 'alert', tone: 'orange', title: projectTitle(d), who: 'Set the agreed price', href: '#/project/' + d.id, button: 'Set price'})),
+    ...reviews.map(d => ({tag: 'Approval', icon: 'check', tone: 'green', title: projectTitle(d), who: 'Waiting for client review', href: '#/project/' + d.id, button: 'Open project'})),
+  ].slice(0, 6);
+  const chevron = icon('chevron', 20);
+  chevron.classList.add('desk-chevron');
+  // Closed on every fresh load; <details> keeps it keyboard accessible.
+  const desk = h('details', {class: 'panel desk'},
+    h('summary', {class: 'desk-toggle'},
+      h('span', {class: 'desk-summary-copy'}, h('span', {class: 'desk-summary-title', role: 'heading', 'aria-level': '2'}, 'Start here'),
+        h('span', {class: 'desk-summary-sub'}, 'The next things to move forward today.')),
+      h('span', {class: 'desk-summary-meta'}, h('span', {class: 'desk-count'}, plural(jobs.length, 'next step')), chevron)),
+    jobs.length ? h('div', {class: 'desk-grid'}, jobs.map(j => h('article', {class: 'desk-task'},
+      h('div', {class: 'desk-task-label'}, h('span', {class: 'tileicon ' + j.tone}, icon(j.icon, 16)), h('span', {}, j.tag)),
+      h('h3', {}, j.title), h('p', {}, j.who), link(j.href, j.button, 'btn')))) : empty('You’re clear for today. Open Projects to plan what’s next.'));
+
+  const attention = [
+    ...overdueInv.map(i => queueItem('#/invoices/' + i.id, `Overdue invoice · ${projectTitle(i)}`, `${i.number} · ${inr(i.total - i.paid)} due`, 'bill', 'orange', badge('Overdue', 'red'))),
+    ...follow.due.map(d => queueItem('#/lead/' + d.id, d.name || '(no name)', d.service || 'Follow-up', 'clock', 'violet', badge(d.next_follow_up < todayIndia() ? 'Late' : 'Today', d.next_follow_up < todayIndia() ? 'red' : 'blue'))),
+    ...follow.untouched.map(d => queueItem('#/lead/' + d.id, d.name || '(no name)', 'Not contacted for 2+ days', 'people', 'violet', badge('Reply', 'blue'))),
+    ...lateWork.map(d => queueItem('#/project/' + d.id, `Work overdue · ${projectTitle(d)}`, 'Due ' + day(d.due_date), 'box', 'orange', badge('Overdue', 'red'))),
+    ...missingPrice.filter(d => d.received > 0).map(d => queueItem('#/project/' + d.id, `Set agreed price · ${projectTitle(d)}`, `${inr(d.received)} recorded · balance unknown`, 'alert', 'orange', badge('Needs info', 'orange'))),
+  ].slice(0, 6);
+
+  const recent = months.slice(-6);
+  const most = Math.max(1, ...recent.map(m => m.received));
+  const bars = h('div', {class: 'bars', role: 'img', 'aria-label': 'Payments received in the last six months: ' + recent.map(m => `${monthName(m.month)} ${inr(m.received)}`).join(', ')},
+    recent.map((m, i) => {
+      const bar = h('div', {class: 'bar' + (i === recent.length - 1 ? ' latest' : '')});
+      bar.style.height = Math.max(m.received / most * 100, m.received ? 4 : 0) + '%';
+      return h('div', {class: 'bar-slot'}, bar);
+    }));
+  const collections = panel('Collections', 'Monthly payments received', h('div', {class: 'panel-body'},
+    h('div', {class: 'chart-meta'}, h('div', {class: 'chart-total'}, inr(s.month_received)), h('span', {}, monthName(todayIndia().slice(0, 7)) + ' so far')),
+    bars, h('div', {class: 'bar-labels', 'aria-hidden': 'true'}, recent.map(m => h('span', {}, monthName(m.month)))),
+    h('div', {class: 'split-metrics'},
+      h('div', {}, h('span', {}, 'Outstanding invoices'), h('b', {}, inr(s.outstanding_invoices))),
+      h('div', {}, h('span', {}, 'Overdue invoices'), h('b', {}, inr(s.overdue_invoices))))), link('#/reports', 'View reports'));
+
+  const moving = projects.filter(d => d.work_status !== 'completed');
   return h('div', {},
-    head('Dashboard', h('a', {class: 'btn primary', href: '#/new'}, 'Add lead'), h('button', {type: 'button', class: 'btn phone-only', onclick: signOut}, 'Sign out')),
-    section('Needs attention', h('div', {class: 'tiles'},
-      tile('New, not opened', s.unread, '#/leads', 'blue'),
-      tile('Follow-ups due', s.followups, '#/followups', 'amber'),
-      tile('Not contacted for 2+ days', s.untouched, '#/followups', 'red'),
-      tile('Work overdue', s.overdue, '#/projects', 'red'),
-      tile('Won, no advance yet', s.no_advance, '#/payments', 'amber'),
-      tile('Active projects', s.active, '#/projects'))),
-    section('Money', h('div', {class: 'tiles'},
-      tile('Agreed on won projects', inr(s.agreed)),
-      tile('Received', inr(s.received)),
-      tile('Still to collect', inr(s.pending), '#/payments', s.pending ? 'amber' : null),
-      tile('Received this month', inr(s.month_received)))),
-    section('This month', h('div', {class: 'tiles'},
-      tile('New leads', s.month_leads, '#/leads'),
-      tile('Projects won', s.month_won, '#/projects'),
-      tile('Win rate (all time)', decided ? Math.round(s.all_won / decided * 100) + '%' : '–'))),
-    section('Latest leads', deals.length ? leadList(deals.slice(0, 6)) : empty('No leads yet. New website enquiries and chat leads will appear here.'),
-      deals.length > 6 ? h('p', {}, h('a', {href: '#/leads'}, 'See all leads')) : null));
+    pagehead('Studio workspace', 'Today at HiNexus', 'A quick look at who to reply to, what’s being delivered, and what’s due.',
+      h('span', {class: 'date-pill'}, icon('cal', 16), day(todayIndia())),
+      link('#/new', 'Add lead', 'btn'),
+      action('New invoice', 'primary', () => newInvoiceDialog(), 'plus')),
+    desk,
+    h('div', {class: 'stats'},
+      stat('#/leads', 'Open leads', s.open_leads, plural(s.followups, 'follow-up') + ' due', 'people'),
+      stat('#/projects', 'Active projects', s.active, s.client_review + ' in client review', 'box', 'violet'),
+      stat('#/payments', 'Received this month', inr(s.month_received), 'Recorded payments', 'cash', 'green'),
+      stat('#/projects', 'Known project balance', inr(s.known_balance),
+        s.price_missing ? plural(s.price_missing, 'project price') + ' missing' : 'Every project has a price', 'bill', 'orange', s.price_missing ? 'emph' : null)),
+    h('div', {class: 'work-grid'},
+      panel('Needs attention', 'Your most urgent next actions.', h('div', {class: 'panel-body'}, attention.length ? attention : empty('Nothing urgent right now.')), link('#/followups', 'All follow-ups')),
+      collections),
+    panel('Projects in motion', 'See the delivery date and balance at a glance.', projectTable(moving), link('#/projects', 'All projects')));
 }
+
+function projectTable(deals) {
+  return table([['Client / Project'], ['Work status'], ['Due'], ['Agreed', 1], ['Received', 1], ['Project balance', 1], ['']],
+    deals.map(d => [
+      h('div', {}, link('#/project/' + d.id, projectTitle(d), 'cell-link'), h('small', {}, d.project_name || d.service || '')),
+      workBadge(d.work_status),
+      d.due_date ? h('span', {class: isOverdue(d) ? 'badge red' : null}, day(d.due_date)) : 'Not set',
+      agreedCell(d), inr(d.received), balanceCell(d),
+      action('Invoice', 'light small', () => newInvoiceDialog(d.id), 'plus'),
+    ]), 'Projects');
+}
+
+// ---- Leads ----
 
 const leadFilters = {q: '', stage: '', service: '', source: '', archived: false};
 async function leads() {
@@ -238,137 +461,113 @@ async function leads() {
     for (const key of ['q', 'stage', 'service', 'source']) if (leadFilters[key]) params.set(key, leadFilters[key]);
     try {
       const {deals} = await api('deals?' + params);
-      box.replaceChildren(deals.length
-        ? h('div', {}, h('p', {class: 'muted small'}, plural(deals.length, 'lead')), leadList(deals))
-        : empty('No leads match these filters.'));
+      box.replaceChildren(table([['Lead'], ['Stage'], ['Source'], ['Next follow-up'], ['Received']], deals.map(d => [
+        h('div', {}, d.read_at ? null : h('span', {class: 'unread-dot', title: 'Not opened yet'}), d.read_at ? null : h('span', {class: 'visually-hidden'}, 'Not opened yet. '),
+          link('#/lead/' + d.id, d.name || '(no name)', 'cell-link'), h('small', {}, [d.service, d.phone].filter(Boolean).join(' · '))),
+        stageBadge(d.stage), SOURCES[d.source] || d.source,
+        d.next_follow_up ? day(d.next_follow_up) : '–', when(d.created_at),
+      ]), 'Leads'));
     } catch (error) {
       box.replaceChildren(errorBox(error));
     }
   };
   const change = key => event => { leadFilters[key] = event.target.type === 'checkbox' ? event.target.checked : event.target.value; load(); };
-  const search = input('q', leadFilters.q, {type: 'search', placeholder: 'Search name, phone, email, ID', 'aria-label': 'Search leads'});
+  const search = input('q', leadFilters.q, {type: 'search', placeholder: 'Search name, phone, email or enquiry ID', 'aria-label': 'Search leads'});
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { leadFilters.q = search.value; load(); }, 250); });
-  const stage = select('stage', [['', 'All stages'], ...Object.entries(STAGES)], leadFilters.stage);
-  const service = select('service', [['', 'All services'], ...SERVICES.map(s => [s, s])], leadFilters.service);
-  const source = select('source', [['', 'All sources'], ...Object.entries(SOURCES)], leadFilters.source);
-  stage.setAttribute('aria-label', 'Stage');
-  service.setAttribute('aria-label', 'Service');
-  source.setAttribute('aria-label', 'Source');
-  stage.addEventListener('change', change('stage'));
-  service.addEventListener('change', change('service'));
-  source.addEventListener('change', change('source'));
-  const archived = h('input', {type: 'checkbox', onchange: change('archived')});
-  archived.checked = leadFilters.archived;
+  const filters = h('div', {class: 'filters'}, search,
+    select('stage', [['', 'All stages'], ...Object.entries(STAGES)], leadFilters.stage, {'aria-label': 'Stage', onchange: change('stage')}),
+    select('service', [['', 'All services'], ...SERVICES.map(s => [s, s])], leadFilters.service, {'aria-label': 'Service', onchange: change('service')}),
+    select('source', [['', 'All sources'], ...Object.entries(SOURCES)], leadFilters.source, {'aria-label': 'Source', onchange: change('source')}),
+    h('label', {class: 'check-line'}, (() => { const c = h('input', {type: 'checkbox', onchange: change('archived')}); c.checked = leadFilters.archived; return c; })(), 'Archived'));
   await load();
   return h('div', {},
-    head('Leads', h('a', {class: 'btn primary', href: '#/new'}, 'Add lead')),
-    h('div', {class: 'filters'}, search, stage, service, source, h('label', {class: 'check'}, archived, 'Archived')),
-    box);
-}
-
-const projectFilters = {work: '', done: false};
-async function projects() {
-  const box = h('div', {});
-  const load = async () => {
-    const params = new URLSearchParams({view: 'projects'});
-    if (projectFilters.work) params.set('work_status', projectFilters.work);
-    try {
-      const {deals} = await api('deals?' + params);
-      const shown = deals.filter(deal => projectFilters.done || projectFilters.work || deal.work_status !== 'completed');
-      box.replaceChildren(shown.length ? table(
-        [['Client'], ['Work'], ['Due'], ['Agreed', 1], ['Received', 1], ['Balance', 1]],
-        shown.map(deal => [
-          h('a', {href: '#/lead/' + deal.id}, deal.name || '(no name)'),
-          badge(WORK, deal.work_status, 'work'), dueCell(deal),
-          deal.agreed_amount == null ? 'Not set' : inr(deal.agreed_amount), inr(deal.received),
-          deal.agreed_amount == null ? '' : inr(balanceOf(deal)),
-        ])) : empty('No projects here. Open a lead and choose "Won, start project" to add one.'));
-    } catch (error) {
-      box.replaceChildren(errorBox(error));
-    }
-  };
-  const work = select('work', [['', 'All work stages'], ...Object.entries(WORK)], projectFilters.work);
-  work.setAttribute('aria-label', 'Work stage');
-  work.addEventListener('change', () => { projectFilters.work = work.value; load(); });
-  const done = h('input', {type: 'checkbox', onchange: event => { projectFilters.done = event.target.checked; load(); }});
-  done.checked = projectFilters.done;
-  await load();
-  return h('div', {}, head('Projects'), h('div', {class: 'filters'}, work, h('label', {class: 'check'}, done, 'Show completed')), box);
-}
-
-async function payments() {
-  const [{payments: list}, {deals}] = await Promise.all([api('payments'), api('deals?view=projects')]);
-  const month = todayIndia().slice(0, 7);
-  const owing = deals.filter(deal => deal.received === 0 || balanceOf(deal) > 0);
-  return h('div', {},
-    head('Payments'),
-    h('div', {class: 'totals'},
-      h('div', {}, 'Received in total', h('strong', {}, inr(list.reduce((sum, p) => sum + p.amount, 0)))),
-      h('div', {}, 'Received this month', h('strong', {}, inr(list.filter(p => p.paid_on.startsWith(month)).reduce((sum, p) => sum + p.amount, 0)))),
-      h('div', {}, 'Still to collect', h('strong', {}, inr(owing.reduce((sum, deal) => sum + balanceOf(deal), 0))))),
-    section('Still to collect', owing.length ? table(
-      [['Client'], [''], ['Agreed', 1], ['Received', 1], ['Balance', 1]],
-      owing.map(deal => [
-        h('a', {href: '#/lead/' + deal.id}, deal.name || '(no name)'),
-        deal.received === 0 ? h('span', {class: 'badge flag'}, 'No advance yet') : '',
-        deal.agreed_amount == null ? 'Not set' : inr(deal.agreed_amount), inr(deal.received), inr(balanceOf(deal)),
-      ])) : empty('Nothing to collect.')),
-    section('All payments', list.length ? table(
-      [['Date'], ['Client'], ['Type'], ['Method'], ['Amount', 1]],
-      list.map(p => [day(p.paid_on), h('a', {href: '#/lead/' + p.deal_id}, p.name || '(no name)'), KINDS[p.kind], p.method || '', inr(p.amount)]))
-      : empty('No payments recorded yet. Add them from a project page.')));
-}
-
-async function followups() {
-  const {due, untouched, upcoming} = await api('followups');
-  const rows = (list, label) => h('ul', {class: 'list'}, list.map(deal => leadRow(deal, label(deal))));
-  return h('div', {},
-    head('Follow-ups'),
-    section('Due today or overdue', due.length ? rows(due, deal => 'Follow up ' + day(deal.next_follow_up)) : empty('Nothing due.')),
-    section('Not contacted for 2+ days', untouched.length ? rows(untouched, deal => 'Received ' + when(deal.created_at)) : empty('Everyone has been contacted.')),
-    section('Coming up in the next 7 days', upcoming.length ? rows(upcoming, deal => 'Follow up ' + day(deal.next_follow_up)) : empty('No follow-ups planned this week.')));
-}
-
-async function reports() {
-  const {months, service, source} = await api('reports');
-  const most = Math.max(1, ...months.map(m => m.leads));
-  const bar = n => {
-    const fill = h('div', {class: 'bar'});
-    fill.style.width = (n / most * 100) + '%';
-    return h('div', {class: 'barcell'}, h('span', {}, n), h('div', {class: 'track'}, fill));
-  };
-  const rate = row => row.won + row.lost ? Math.round(row.won / (row.won + row.lost) * 100) + '%' : '–';
-  const breakdown = (list, label) => list.length ? table(
-    [[label], ['Leads', 1], ['Won', 1], ['Lost', 1], ['Win rate', 1]],
-    list.map(row => [label === 'Source' ? SOURCES[row.label] || row.label : row.label, row.leads, row.won, row.lost, rate(row)])) : empty('No leads yet.');
-  return h('div', {},
-    head('Reports', h('a', {class: 'btn', href: '/api/admin/export', download: ''}, 'Download all leads (CSV)')),
-    section('Last 12 months', table(
-      [['Month'], ['Leads'], ['Won', 1], ['Received', 1]],
-      months.slice().reverse().map(m => [monthName(m.month), bar(m.leads), m.won, inr(m.received)]))),
-    section('By service', breakdown(service, 'Service')),
-    section('By source', breakdown(source, 'Source')),
-    h('p', {class: 'muted small'}, 'Win rate counts only leads marked Won or Lost. Spam is left out.'));
+    pagehead('Pipeline', 'Leads', 'Every website enquiry, chat lead and lead you add yourself.', link('#/new', 'Add lead', 'btn primary')),
+    panel('Lead register', 'Open a lead to call, WhatsApp, add notes or move it forward.', h('div', {}, filters, box)));
 }
 
 async function newLead() {
-  const form = h('form', {class: 'panel'},
-    h('div', {class: 'grid'},
+  const form = h('form', {class: 'panel-body'},
+    h('div', {class: 'form-grid'},
       field('Name *', input('name', '', {maxlength: 100, required: true, autocomplete: 'off'})),
       field('Phone', input('phone', '', {maxlength: 32, type: 'tel'})),
       field('Email', input('email', '', {maxlength: 200, type: 'email'})),
       field('Business', input('business', '', {maxlength: 120})),
       field('City', input('city', '', {maxlength: 80})),
-      field('Service', serviceSelect(''))),
-    field('What they need', textarea('details', '', {maxlength: 4000})),
-    h('div', {class: 'actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Add lead'), h('a', {class: 'btn', href: '#/leads'}, 'Cancel')));
+      field('Service', serviceSelect('')),
+      field('What they need', textarea('details', '', {maxlength: 4000, rows: 4}), true)),
+    h('div', {class: 'dialog-actions'}, link('#/leads', 'Cancel', 'btn'), h('button', {type: 'submit', class: 'btn primary'}, 'Add lead')));
   onSubmit(form, async data => {
     const {id} = await api('create', data);
     toast('Lead added');
     location.hash = '#/lead/' + id;
   });
-  return h('div', {}, h('a', {class: 'back', href: '#/leads'}, '← Leads'), head('Add a lead'),
-    h('p', {class: 'muted'}, 'For clients who reached you by WhatsApp, phone or a referral.'), form);
+  return h('div', {}, h('div', {class: 'project-back'}, link('#/leads', 'All leads')),
+    pagehead('Pipeline', 'Add a lead', 'For clients who reached you by WhatsApp, phone or a referral.'),
+    panel('Contact details', null, form));
+}
+
+function contactPanel(d, save) {
+  let whatsapp = (d.phone || '').replace(/\D/g, '');
+  if (whatsapp.length === 10) whatsapp = '91' + whatsapp;
+  const facts = [['Phone', d.phone], ['Email', d.email], ['Business', d.business], ['City', d.city], ['Service', d.service], ['Source', SOURCES[d.source]], ['Enquiry ID', d.ref]]
+    .filter(([, value]) => value).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]);
+  const edit = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Name', input('name', d.name, {maxlength: 100, required: true})),
+      field('Phone', input('phone', d.phone, {maxlength: 32, type: 'tel'})),
+      field('Email', input('email', d.email, {maxlength: 200, type: 'email'})),
+      field('Business', input('business', d.business, {maxlength: 120})),
+      field('City', input('city', d.city, {maxlength: 80})),
+      field('Service', serviceSelect(d.service)),
+      field('What they need', textarea('details', d.details, {maxlength: 4000, rows: 4}), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save details')));
+  onSubmit(edit, async data => {
+    const changes = changedFields(d, data);
+    if (!Object.keys(changes).length) { closeDialog(); return toast('Nothing changed'); }
+    await save(changes, 'Details saved');
+    closeDialog();
+  });
+  return panel('Contact', null, h('div', {class: 'panel-body'},
+    facts.length ? h('dl', {class: 'kv'}, facts) : h('p', {class: 'form-note'}, 'No contact details.'),
+    h('div', {class: 'action-row', 'data-gap': ''},
+      d.phone && h('a', {class: 'btn', href: 'tel:' + d.phone.replace(/[^\d+]/g, '')}, 'Call'),
+      whatsapp.length >= 8 && h('a', {class: 'btn', href: 'https://wa.me/' + whatsapp, target: '_blank', rel: 'noopener noreferrer'}, 'WhatsApp'),
+      d.email && h('a', {class: 'btn', href: 'mailto:' + d.email}, 'Email')),
+    d.details ? h('p', {class: 'message'}, d.details) : null),
+    h('button', {type: 'button', class: 'btn small', onclick: () => openDialog('Edit contact details', edit)}, 'Edit'));
+}
+
+// Notes, payments, invoices and every recorded change, newest first.
+function timelinePanel(d, notes, payments, invoices, activity) {
+  const entries = [
+    ...notes.map(n => ({at: n.created_at, kind: 'Note', tone: 'violet', icon: 'note', text: n.note, note: n})),
+    ...payments.map(p => ({at: p.paid_on + ' 23:59:59', date: p.paid_on, kind: 'Payment received', tone: 'green', icon: 'cash', text: `${inr(p.amount)} · ${KINDS[p.kind]}${p.method ? ' by ' + p.method : ''}${p.invoice_number ? ' · applied to ' + p.invoice_number : ''}`})),
+    // Payments already have their own entry, so their "received" log lines are skipped.
+    ...activity.filter(a => !/^(Advance|Part payment|Final payment) received: /.test(a.detail))
+      .map(a => ({at: a.created_at, kind: 'Update', tone: '', icon: 'clock', text: a.detail})),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const form = h('form', {class: 'panel-body'},
+    h('label', {class: 'visually-hidden', for: 'new-note'}, 'Add an update'),
+    textarea('note', '', {id: 'new-note', maxlength: 2000, rows: 3, required: true, placeholder: 'What did you discuss? What happens next?'}),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Add update')));
+  onSubmit(form, async data => {
+    await api('note', {deal_id: d.id, note: data.note});
+    toast('Update added');
+    await render();
+  });
+  const editNote = n => {
+    const f = h('form', {}, textarea('note', n.note, {maxlength: 2000, rows: 5, required: true, 'aria-label': 'Note'}),
+      h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save note')));
+    onSubmit(f, async data => { await api('note-edit', {id: n.id, note: data.note}); closeDialog(); toast('Note saved'); await render(); });
+    openDialog('Edit note', f);
+  };
+  return panel('Timeline', 'Notes, payments and every change, newest first.', h('div', {}, form,
+    entries.length ? h('ol', {class: 'history'}, entries.map(e => h('li', {},
+      h('div', {class: 'history-mark ' + e.tone}, icon(e.icon, 15)),
+      h('div', {}, h('div', {class: 'history-head'}, badge(e.kind, e.tone), h('time', {}, e.date ? day(e.date) : when(e.at))),
+        h('p', {class: e.note ? 'note-text' : null}, e.text),
+        e.note ? h('button', {type: 'button', class: 'btn small quiet', onclick: () => editNote(e.note)}, 'Edit note') : null))))
+      : empty('No updates yet. Add a note after your first conversation.')));
 }
 
 async function leadPage(id) {
@@ -378,143 +577,416 @@ async function leadPage(id) {
     toast(message || 'Saved');
     await render();
   };
-
-  // Contact
-  let whatsapp = (d.phone || '').replace(/\D/g, '');
-  if (whatsapp.length === 10) whatsapp = '91' + whatsapp;
-  const facts = [['Phone', d.phone], ['Email', d.email], ['Business', d.business], ['City', d.city], ['Service', d.service]]
-    .filter(([, value]) => value).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]);
-  const edit = h('form', {},
-    h('div', {class: 'grid'},
-      field('Name', input('name', d.name, {maxlength: 100, required: true})),
-      field('Phone', input('phone', d.phone, {maxlength: 32, type: 'tel'})),
-      field('Email', input('email', d.email, {maxlength: 200, type: 'email'})),
-      field('Business', input('business', d.business, {maxlength: 120})),
-      field('City', input('city', d.city, {maxlength: 80})),
-      field('Service', serviceSelect(d.service))),
-    field('What they need', textarea('details', d.details, {maxlength: 4000})),
-    h('div', {class: 'actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Save details')));
-  onSubmit(edit, async data => {
-    const changes = changedFields(d, data);
-    if (!Object.keys(changes).length) return toast('Nothing changed');
-    await save(changes, 'Details saved');
-  });
-  const contact = h('div', {class: 'panel'}, h('h2', {}, 'Contact'),
-    facts.length ? h('dl', {class: 'kv'}, facts) : h('p', {class: 'muted'}, 'No contact details.'),
-    h('div', {class: 'actions'},
-      d.phone && h('a', {class: 'btn', href: 'tel:' + d.phone.replace(/[^\d+]/g, '')}, 'Call'),
-      whatsapp.length >= 8 && h('a', {class: 'btn', href: 'https://wa.me/' + whatsapp, target: '_blank', rel: 'noopener noreferrer'}, 'WhatsApp'),
-      d.email && h('a', {class: 'btn', href: 'mailto:' + d.email}, 'Email')),
-    d.details ? h('p', {class: 'message'}, d.details) : null,
-    h('details', {class: 'edit'}, h('summary', {}, 'Edit contact details'), edit));
-
-  // Progress
   const stage = select('stage', Object.entries(STAGES), d.stage);
-  const lostPart = h('div', {class: 'grid'}, field('Why was it lost?', input('lost_reason', d.lost_reason, {maxlength: 300})));
-  const wonPart = h('div', {class: 'grid'},
-    field('Work status', select('work_status', Object.entries(WORK), d.work_status)),
-    field('Agreed amount (₹)', amountInput('agreed_amount', d.agreed_amount)),
-    field('Due date', input('due_date', d.due_date, {type: 'date'})));
-  const showParts = () => { lostPart.hidden = stage.value !== 'lost'; wonPart.hidden = stage.value !== 'won'; };
+  const lostPart = h('div', {class: 'form-grid'}, field('Why was it lost?', input('lost_reason', d.lost_reason, {maxlength: 300}), true));
+  const showParts = () => { lostPart.hidden = stage.value !== 'lost'; };
   stage.addEventListener('change', showParts);
   showParts();
-  const progress = h('form', {class: 'panel'}, h('h2', {}, 'Progress'),
-    h('div', {class: 'grid'},
+  const progress = h('form', {class: 'panel-body'},
+    h('div', {class: 'form-grid'},
       field('Stage', stage),
       field('Quote (₹)', amountInput('quoted_amount', d.quoted_amount)),
       field('Next follow-up', input('next_follow_up', d.next_follow_up, {type: 'date'}))),
-    lostPart, wonPart,
-    h('div', {class: 'actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Save progress')));
+    lostPart,
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Save progress')));
   onSubmit(progress, async data => {
     const changes = changedFields(d, data);
     if (!Object.keys(changes).length) return toast('Nothing changed');
-    await save(changes);
+    await save(changes, changes.stage === 'won' ? 'Moved to projects' : 'Saved');
   });
+  const quick = h('div', {class: 'action-row'},
+    d.stage === 'won' ? link('#/project/' + d.id, 'Open project', 'btn primary') : null,
+    d.stage === 'new' ? action('Mark contacted', '', () => save({stage: 'contacted'}, 'Marked as contacted')) : null,
+    OPEN.includes(d.stage) ? action('Won, start project', 'primary', async () => { await api('update', {id: d.id, changes: {stage: 'won'}}); toast('Moved to projects'); location.hash = '#/project/' + d.id; }) : null,
+    action(d.archived ? 'Restore' : 'Archive', '', () => save({archived: !d.archived}, d.archived ? 'Restored' : 'Archived')),
+    d.stage === 'spam' ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads')) : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')));
+  return h('div', {},
+    h('div', {class: 'project-back'}, link('#/leads', 'All leads'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, d.name || '(no name)')),
+    pagehead('Lead', d.name || '(no name)', [STAGES[d.stage], d.ref, 'received ' + when(d.created_at), d.archived ? 'archived' : null].filter(Boolean).join(' · '), quick),
+    h('div', {class: 'project-panels'},
+      h('div', {class: 'stack'}, contactPanel(d, save), timelinePanel(d, notes, paid, [], activity)),
+      h('div', {class: 'stack'}, panel('Progress', 'Stage, quote and when to follow up.', progress))));
+}
 
-  // Payments
-  const received = paid.reduce((sum, p) => sum + p.amount, 0);
-  const payForm = h('form', {},
-    h('div', {class: 'grid'},
-      field('Type', select('kind', Object.entries(KINDS), paid.length ? 'part' : 'advance')),
-      field('Amount (₹)', input('amount', '', {type: 'number', min: 1, max: 1000000000, step: 1, inputmode: 'numeric', required: true})),
-      field('Date', input('paid_on', todayIndia(), {type: 'date', required: true})),
-      field('Method', select('method', [['', 'Not set'], ...METHODS.map(m => [m, m])], 'UPI')),
-      field('Note', input('note', '', {maxlength: 300}))),
-    h('div', {class: 'actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Add payment')));
-  onSubmit(payForm, async data => {
-    await api('payment', {deal_id: d.id, ...data});
-    toast('Payment added');
+// ---- Clients ----
+
+function clientForm(client, done) {
+  const c = client || {};
+  const form = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Name *', input('name', c.name, {maxlength: 100, required: true})),
+      field('Business', input('business', c.business, {maxlength: 120})),
+      field('Phone', input('phone', c.phone, {maxlength: 32, type: 'tel'})),
+      field('Email', input('email', c.email, {maxlength: 200, type: 'email'})),
+      field('City', input('city', c.city, {maxlength: 80})),
+      field('Notes', textarea('notes', c.notes, {maxlength: 2000}), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, client ? 'Save client' : 'Add client')));
+  onSubmit(form, async data => {
+    const result = client ? await api('client-save', {id: client.id, changes: changedFields(client, data)}) : await api('client-save', data);
+    closeDialog();
+    toast(client ? 'Client saved' : 'Client added');
+    done(result.id);
+  });
+  return form;
+}
+
+async function clients() {
+  const {clients: list} = await api('clients');
+  const add = () => openDialog('Add a client', clientForm(null, id => { location.hash = '#/client/' + id; }));
+  return h('div', {},
+    pagehead('Relationships', 'Clients', 'Everyone you have done or are doing work for. Won leads are added automatically.',
+      h('button', {type: 'button', class: 'btn primary', onclick: add}, icon('plus'), 'Add client')),
+    list.length ? h('div', {class: 'record-grid'}, list.map(c => h('article', {class: 'panel record'},
+      h('h2', {}, c.name), h('p', {}, [c.business, c.city].filter(Boolean).join(' · ') || 'No business details'),
+      h('p', {}, `${plural(c.projects, 'project')} · ${inr(c.agreed)} agreed · ${inr(c.received)} received`),
+      h('div', {class: 'action-row'}, link('#/client/' + c.id, 'Open client', 'btn')))))
+      : panel('No clients yet', 'When you mark a lead as Won it becomes a project and its client appears here.', empty('You can also add a client yourself.')));
+}
+
+async function clientPage(id) {
+  const {client: c, deals} = await api('client?id=' + encodeURIComponent(id || ''));
+  const facts = [['Business', c.business], ['Phone', c.phone], ['Email', c.email], ['City', c.city], ['Client since', day(dayOf(c.created_at))]]
+    .filter(([, v]) => v).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]);
+  const won = deals.filter(d => d.stage === 'won');
+  return h('div', {},
+    h('div', {class: 'project-back'}, link('#/clients', 'All clients'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, c.name)),
+    pagehead('Client', c.name, c.business || '',
+      h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Edit client', clientForm(c, () => render()))}, 'Edit client')),
+    h('div', {class: 'project-panels'},
+      h('div', {class: 'stack'}, panel('Projects', `${plural(won.length, 'project')} · ${inr(sum(won.map(d => d.received)))} received`, projectTable(won))),
+      h('div', {class: 'stack'}, panel('Details', null, h('div', {class: 'panel-body'}, h('dl', {class: 'kv'}, facts),
+        c.notes ? h('p', {class: 'message'}, c.notes) : null)))));
+}
+
+// ---- Projects ----
+
+const projectFilters = {q: '', work: '', done: false};
+async function projects() {
+  const {deals} = await api('deals?view=projects');
+  const box = h('div', {});
+  const draw = () => {
+    const q = projectFilters.q.trim().toLowerCase();
+    const shown = deals.filter(d => (projectFilters.done || projectFilters.work || d.work_status !== 'completed')
+      && (!projectFilters.work || d.work_status === projectFilters.work)
+      && (!q || [projectTitle(d), d.name, d.project_name, d.service, d.business].some(v => (v || '').toLowerCase().includes(q))));
+    box.replaceChildren(shown.length ? projectTable(shown) : empty('No projects here. Open a lead and choose “Won, start project” to add one.'));
+  };
+  const search = input('q', projectFilters.q, {type: 'search', placeholder: 'Search by client or service', 'aria-label': 'Search projects'});
+  search.addEventListener('input', () => { projectFilters.q = search.value; draw(); });
+  const work = select('work', [['', 'All work stages'], ...Object.entries(WORK)], projectFilters.work, {'aria-label': 'Work stage'});
+  work.addEventListener('change', () => { projectFilters.work = work.value; draw(); });
+  const done = h('input', {type: 'checkbox', onchange: event => { projectFilters.done = event.target.checked; draw(); }});
+  done.checked = projectFilters.done;
+  draw();
+  const missing = deals.filter(d => d.agreed_amount == null).length;
+  return h('div', {},
+    pagehead('Delivery', 'Projects', 'Track the next step, delivery date and agreed amount.'),
+    missing ? h('div', {class: 'callout'}, icon('alert'), h('span', {}, h('strong', {}, plural(missing, 'project has', 'projects have') + ' no agreed price. '), 'These balances stay unknown until the price is set.')) : null,
+    panel('Project register', 'Open a project to see its timeline, checklist and invoices.',
+      h('div', {}, h('div', {class: 'filters'}, search, work, h('label', {class: 'check-line'}, done, 'Show completed')), box)));
+}
+
+function checklist(title, sub, kind, items, dealId) {
+  const list = items.filter(i => i.kind === kind);
+  const add = h('form', {}, input('label', '', {maxlength: 200, required: true, placeholder: kind === 'approval' ? 'e.g. Homepage design approved' : 'Add a handover step', 'aria-label': 'New item'}),
+    h('button', {type: 'submit', class: 'btn small'}, icon('plus'), 'Add'));
+  onSubmit(add, async data => { await api('item-add', {deal_id: dealId, kind, label: data.label}); await render(); });
+  const done = list.filter(i => i.done_at).length;
+  return panel(title, list.length ? `${done} of ${list.length} done. ${sub}` : sub, h('div', {class: 'milestones'},
+    list.map(item => {
+      const box = h('input', {type: 'checkbox'});
+      box.checked = !!item.done_at;
+      box.addEventListener('change', async () => {
+        box.disabled = true;
+        try { await api('item-toggle', {id: item.id, done: box.checked}); await render(); } catch (error) { box.checked = !box.checked; box.disabled = false; fail(error); }
+      });
+      return h('div', {class: 'row-line'}, h('label', {}, box, h('span', {}, item.label)),
+        action('Remove', 'small quiet danger', async () => { if (!confirm(`Remove “${item.label}”?`)) return; await api('item-delete', {id: item.id}); await render(); }));
+    }),
+    list.length ? null : h('p', {class: 'form-note'}, kind === 'approval' ? 'Record what the client has signed off.' : 'No steps yet.'),
+    add));
+}
+
+function editProjectForm(d, clientsList) {
+  const form = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Project name', input('project_name', d.project_name, {maxlength: 120, placeholder: 'e.g. Resort booking website'}), true),
+      field('Work status', select('work_status', Object.entries(WORK), d.work_status)),
+      field('Due date', input('due_date', d.due_date, {type: 'date'})),
+      field('Agreed price (₹)', amountInput('agreed_amount', d.agreed_amount, {placeholder: 'Not set'})),
+      field('Client', select('client_id', [['', 'No client'], ...clientsList.map(c => [String(c.id), c.business ? `${c.name} · ${c.business}` : c.name])], d.client_id == null ? '' : String(d.client_id))),
+      field('Next action', input('next_action', d.next_action, {maxlength: 300, placeholder: 'e.g. Send the first homepage preview'}), true),
+      field('Waiting on', input('waiting_on', d.waiting_on, {maxlength: 200, placeholder: 'e.g. Client photos and logo'}), true),
+      field('Demo link', input('demo_url', d.demo_url, {type: 'url', maxlength: 500, placeholder: 'https://'}), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save project')));
+  onSubmit(form, async data => {
+    const changes = changedFields(d, data);
+    if (!Object.keys(changes).length) { closeDialog(); return toast('Nothing changed'); }
+    await api('update', {id: d.id, changes});
+    closeDialog();
+    toast('Project saved');
     await render();
   });
-  const money = d.stage === 'won' || paid.length ? h('div', {class: 'panel'}, h('h2', {}, 'Payments'),
-    h('div', {class: 'totals'},
-      h('div', {}, 'Agreed', h('strong', {}, d.agreed_amount == null ? 'Not set' : inr(d.agreed_amount))),
-      h('div', {}, 'Received', h('strong', {}, inr(received))),
-      h('div', {}, 'Balance', h('strong', {}, d.agreed_amount == null ? '–' : inr(Math.max(d.agreed_amount - received, 0))))),
-    d.stage === 'won' && !paid.length ? h('p', {}, h('span', {class: 'badge flag'}, 'No advance yet')) : null,
-    payForm,
-    paid.length ? h('ul', {class: 'timeline'}, paid.map(p => h('li', {},
-      h('div', {}, h('strong', {}, inr(p.amount)), ' ', KINDS[p.kind],
-        h('time', {}, [day(p.paid_on), p.method].filter(Boolean).join(' · ')), p.note ? h('p', {}, p.note) : null),
-      action('Remove', 'small danger', async () => {
-        if (!confirm(`Remove this ${inr(p.amount)} payment?`)) return;
+  return form;
+}
+
+async function projectPage(id) {
+  const [{deal: d, notes, payments: paid, activity, items, invoices}, {clients: clientsList}] = await Promise.all([
+    api('deal?id=' + encodeURIComponent(id || '')), api('clients')]);
+  if (d.stage !== 'won') { location.replace('#/lead/' + d.id); return h('p', {class: 'loading'}, 'Opening lead…'); }
+  const edit = () => openDialog('Edit project', editProjectForm(d, clientsList));
+  const facts = [
+    ['Client', d.client_id ? link('#/client/' + d.client_id, d.client_name || 'Client') : 'Not linked'],
+    ['Work status', workBadge(d.work_status)],
+    ['Due', d.due_date ? h('span', {class: isOverdue(d) ? 'badge red' : null}, day(d.due_date) + (isOverdue(d) ? ' · overdue' : '')) : 'Not set'],
+    ['Agreed', agreedCell(d)], ['Received', inr(d.received)], ['Project balance', balanceCell(d)],
+  ];
+  const brief = h('section', {class: 'panel project-brief'},
+    h('div', {class: 'project-step'},
+      h('div', {class: 'section-kicker'}, 'Next action'),
+      h('h2', {}, d.next_action || 'No next action set'),
+      h('p', {}, d.waiting_on ? 'Waiting on: ' + d.waiting_on : 'Not waiting on anyone.'),
+      h('div', {class: 'action-row'}, h('button', {type: 'button', class: 'btn primary', onclick: edit}, 'Edit project'),
+        action('New invoice', 'light', () => newInvoiceDialog(d.id), 'plus'),
+        h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Record a payment', paymentForm(d))}, 'Record payment'))),
+    h('dl', {class: 'project-facts'}, facts.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))));
+  const demo = panel('Demo link', 'Share progress with the client.', h('div', {class: 'panel-body'},
+    d.demo_url ? h('a', {class: 'btn', href: d.demo_url, target: '_blank', rel: 'noopener noreferrer'}, 'Open demo link')
+      : h('button', {type: 'button', class: 'btn', onclick: edit}, 'Add demo link')));
+  const billing = panel('Invoices and payments', `${inr(d.received)} received in total.`, h('div', {},
+    invoices.length ? h('ul', {class: 'mini-list'}, invoices.map(inv => h('li', {},
+      h('div', {}, link('#/invoices/' + inv.id, inv.number, 'cell-link'), h('small', {}, `${inr(inv.total)} · ${inr(inv.paid)} applied`)), invoiceBadge(inv)))) : null,
+    paid.length ? h('ul', {class: 'mini-list'}, paid.map(p => h('li', {},
+      h('div', {}, h('b', {}, inr(p.amount)), ' ', KINDS[p.kind], h('small', {}, [day(p.paid_on), p.method, p.invoice_number ? 'applied to ' + p.invoice_number : 'not applied to an invoice'].filter(Boolean).join(' · '))),
+      action('Remove', 'small quiet danger', async () => {
+        if (!confirm(`Remove this ${inr(p.amount)} payment? Only do this if it was recorded by mistake.`)) return;
         await api('payment-delete', {id: p.id});
         toast('Payment removed');
         await render();
-      })))) : null) : null;
+      })))) : null,
+    !invoices.length && !paid.length ? empty('No invoices or payments yet.') : null));
+  const leadInfo = panel('Original lead', null, h('div', {class: 'panel-body'},
+    h('p', {class: 'form-note'}, [d.name, d.phone, SOURCES[d.source], d.ref].filter(Boolean).join(' · ')), link('#/lead/' + d.id, 'Open lead and contact details')));
+  return h('div', {},
+    h('div', {class: 'project-back'}, link('#/projects', 'All projects'), h('span', {'aria-hidden': 'true'}, '/'), h('span', {}, projectTitle(d))),
+    pagehead('Project', projectTitle(d), d.project_name || d.service || ''),
+    brief,
+    h('div', {class: 'project-panels'},
+      h('div', {class: 'stack'}, timelinePanel(d, notes, paid, invoices, activity)),
+      h('div', {class: 'stack'},
+        checklist('Handover checklist', 'Tick each step as you hand the project over.', 'handover', items, d.id),
+        checklist('Client approvals', 'What the client has signed off.', 'approval', items, d.id),
+        demo, billing, leadInfo)));
+}
 
-  // Notes
-  const noteForm = h('form', {},
-    field('Add a note', textarea('note', '', {maxlength: 2000, rows: 3, required: true, placeholder: 'What did you discuss? What happens next?'})),
-    h('div', {class: 'actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Add note')));
-  onSubmit(noteForm, async data => {
-    await api('note', {deal_id: d.id, note: data.note});
-    toast('Note added');
+// ---- Follow-ups ----
+
+async function followups() {
+  const {due, untouched, upcoming} = await api('followups');
+  const rows = (list, tag) => list.map(d => queueItem('#/lead/' + d.id, d.name || '(no name)', [d.service, d.phone].filter(Boolean).join(' · ') || 'Lead', 'clock', 'violet', tag(d)));
+  return h('div', {},
+    pagehead('Pipeline', 'Follow-ups', 'Who to contact today, who is waiting, and what is coming up.'),
+    h('div', {class: 'stack'},
+      panel('Due today or overdue', null, h('div', {class: 'panel-body'}, due.length ? rows(due, d => badge(d.next_follow_up < todayIndia() ? 'Late · ' + day(d.next_follow_up) : 'Today', d.next_follow_up < todayIndia() ? 'red' : 'blue')) : empty('Nothing due.'))),
+      panel('Not contacted for 2+ days', null, h('div', {class: 'panel-body'}, untouched.length ? rows(untouched, d => badge('Since ' + day(dayOf(d.created_at)), 'orange')) : empty('Everyone has been contacted.'))),
+      panel('Coming up in the next 7 days', null, h('div', {class: 'panel-body'}, upcoming.length ? rows(upcoming, d => badge(day(d.next_follow_up))) : empty('No follow-ups planned this week.')))));
+}
+
+// ---- Invoices ----
+
+function invoiceEditForm(detail) {
+  const {invoice: inv, items} = detail;
+  const lines = h('div', {});
+  const addLine = item => {
+    const row = h('div', {class: 'item-fields'},
+      h('label', {}, 'Description', input('description', item?.description, {maxlength: 200, required: true})),
+      h('label', {}, 'Qty', input('qty', item?.qty ?? 1, {type: 'number', min: 1, max: 10000, step: 1, required: true, inputmode: 'numeric'})),
+      h('label', {}, 'Rate (₹)', amountInput('rate', item?.rate ?? '', {required: true})),
+      h('button', {type: 'button', class: 'btn small quiet danger', 'aria-label': 'Remove line', onclick: () => { if (lines.children.length > 1) row.remove(); }}, icon('close', 15)));
+    lines.append(row);
+  };
+  (items.length ? items : [null]).forEach(addLine);
+  const form = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Issue date', input('issue_date', inv.issue_date, {type: 'date', required: true})),
+      field('Due date', input('due_date', inv.due_date, {type: 'date'}))),
+    h('p', {class: 'form-note'}, 'Lines'), lines,
+    h('div', {class: 'line-actions'}, h('button', {type: 'button', class: 'btn small', onclick: () => addLine(null)}, icon('plus'), 'Add line')),
+    h('div', {class: 'form-grid'}, field('Payment terms', textarea('terms', inv.terms, {maxlength: 1000, rows: 2}), true)),
+    h('p', {class: 'form-note'}, 'No tax is added. Amounts are in rupees.'),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save invoice')));
+  onSubmit(form, async (data, f) => {
+    const rows = [...lines.querySelectorAll('.item-fields')].map(row => ({
+      description: row.querySelector('[name=description]').value, qty: Number(row.querySelector('[name=qty]').value), rate: row.querySelector('[name=rate]').value}));
+    await api('invoice-save', {id: inv.id, issue_date: f.elements.issue_date.value, due_date: f.elements.due_date.value, terms: f.elements.terms.value, items: rows});
+    closeDialog();
+    toast('Invoice saved');
     await render();
   });
-  const notePanel = h('div', {class: 'panel'}, h('h2', {}, 'Notes'), noteForm,
-    notes.length ? h('ul', {class: 'timeline'}, notes.map(n => h('li', {}, h('div', {}, h('time', {}, when(n.created_at)), h('p', {}, n.note))))) : null);
+  return form;
+}
 
-  // Dates and history
-  const dates = [['Received', when(d.created_at)], ['Opened', when(d.read_at)], ['Contacted', when(d.contacted_at)],
-    ['Won', when(d.won_at)], ['Submitted', when(d.submitted_at)], ['Last change', when(d.updated_at)]]
-    .filter(([, value]) => value).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]);
-  const history = h('div', {class: 'panel'}, h('h2', {}, 'Timeline'), h('dl', {class: 'kv'}, dates),
-    activity.length ? h('ul', {class: 'timeline'}, activity.map(a => h('li', {}, h('div', {}, h('time', {}, when(a.created_at)), a.detail)))) : null);
-
-  const quick = h('div', {class: 'actions'},
-    d.stage === 'new' && action('Mark contacted', '', () => save({stage: 'contacted'}, 'Marked as contacted')),
-    OPEN.includes(d.stage) && action('Won, start project', 'primary', () => save({stage: 'won'}, 'Moved to projects')),
-    action(d.archived ? 'Restore' : 'Archive', '', () => save({archived: !d.archived}, d.archived ? 'Restored' : 'Archived')),
-    d.stage === 'spam'
-      ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads'))
-      : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')));
-
-  const back = d.stage === 'won' ? ['#/projects', '← Projects'] : ['#/leads', '← Leads'];
+async function invoicesPage(selectedId) {
+  const {invoices: list} = await api('invoices');
+  const chosen = selectedId ? Number(selectedId) : list[0]?.id;
+  const detail = chosen ? await api('invoice?id=' + encodeURIComponent(chosen)).catch(error => { if (error instanceof SignedOut) throw error; return null; }) : null;
+  const register = panel('Invoice register', plural(list.length, 'invoice'), list.length ? h('div', {class: 'bill-list'}, list.map(inv => h('a', {
+    class: 'invoice-row' + (inv.id === detail?.invoice.id ? ' selected' : ''), href: '#/invoices/' + inv.id, 'aria-current': inv.id === detail?.invoice.id ? 'true' : null},
+    h('div', {}, h('b', {}, inv.number), h('small', {}, projectTitle(inv)), h('small', {}, inr(inv.total))), invoiceBadge(inv))))
+    : empty('No invoices yet. Create one from a project.'));
+  let preview = panel('Document preview', null, empty('Choose an invoice to preview it.'));
+  if (detail) {
+    const {invoice: inv, deal, unapplied} = detail;
+    const due = Math.max(inv.total - inv.paid, 0);
+    const tools = h('div', {class: 'action-row'},
+      inv.status !== 'void' ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog(`Edit ${inv.number}`, invoiceEditForm(detail))}, 'Edit') : null,
+      inv.status === 'draft' ? action('Issue invoice', 'primary', async () => { await api('invoice-status', {id: inv.id, status: 'issued'}); toast('Invoice issued'); await render(); }) : null,
+      inv.status === 'issued' && due > 0 ? h('button', {type: 'button', class: 'btn light', onclick: () => openDialog('Record payment for ' + inv.number, paymentForm(deal, {invoiceId: inv.id, unapplied}))}, 'Record payment') : null,
+      h('button', {type: 'button', class: 'btn', onclick: () => printDocument(invoicePaper(detail))}, icon('print'), 'Print / Save PDF'));
+    const apply = inv.status !== 'void' && unapplied.length ? h('div', {class: 'callout info'}, icon('cash'), h('div', {},
+      h('p', {}, h('strong', {}, 'Money already received for this project. '), 'Apply it to this invoice instead of recording it again:'),
+      h('div', {class: 'action-row'}, unapplied.map(p => action(`Apply ${inr(p.amount)} ${KINDS[p.kind].toLowerCase()} (${day(p.paid_on)})`, 'small', async () => {
+        await api('payment-apply', {invoice_id: inv.id, payment_id: p.id});
+        toast('Applied to ' + inv.number);
+        await render();
+      }))))) : null;
+    const applied = detail.payments.length ? h('ul', {class: 'mini-list'}, detail.payments.map(p => h('li', {},
+      h('div', {}, h('b', {}, inr(p.amount)), ' ', KINDS[p.kind], h('small', {}, [day(p.paid_on), p.method].filter(Boolean).join(' · '))),
+      inv.status !== 'void' ? action('Unapply', 'small quiet', async () => { await api('payment-unapply', {payment_id: p.id}); toast('Removed from invoice'); await render(); }) : null))) : null;
+    const more = h('div', {class: 'action-row'},
+      link('#/project/' + inv.deal_id, 'Open project'),
+      inv.status === 'issued' ? action('Back to draft', 'small quiet', async () => { await api('invoice-status', {id: inv.id, status: 'draft'}); await render(); }) : null,
+      inv.status === 'draft' && inv.paid === 0 ? action('Delete draft', 'small quiet danger', async () => {
+        if (!confirm(`Delete draft ${inv.number}?`)) return;
+        await api('invoice-delete', {id: inv.id});
+        toast('Draft deleted');
+        location.hash = '#/invoices';
+      }) : null,
+      inv.status !== 'void' ? action('Void', 'small quiet danger', async () => {
+        if (!confirm(`Void ${inv.number}? It stays on record, and payments applied to it are freed.`)) return;
+        await api('invoice-status', {id: inv.id, status: 'void'});
+        toast('Invoice voided');
+        await render();
+      }) : null);
+    preview = h('section', {class: 'panel'},
+      h('div', {class: 'panel-head'}, h('div', {}, h('h2', {}, 'Document preview'), h('p', {}, `A4 · ${invoiceState(inv)[0].toLowerCase()} · ${inr(due)} due`)), tools),
+      h('div', {class: 'panel-body'}, apply, applied ? h('div', {}, h('p', {class: 'form-note'}, 'Payments applied to this invoice'), applied) : null, more),
+      h('div', {class: 'paper-area'}, invoicePaper(detail)));
+  }
   return h('div', {},
-    h('a', {class: 'back', href: back[0]}, back[1]),
-    head(d.name || '(no name)'),
-    h('div', {class: 'meta'}, badge(STAGES, d.stage, 'stage'), d.stage === 'won' ? badge(WORK, d.work_status, 'work') : null,
-      d.archived ? h('span', {class: 'badge'}, 'Archived') : null,
-      h('span', {}, [d.ref, SOURCES[d.source], when(d.created_at)].filter(Boolean).join(' · '))),
-    quick,
-    h('div', {class: 'cols'}, h('div', {}, contact, notePanel), h('div', {}, progress, money, history)));
+    pagehead('Billing', 'Invoices', 'Draft, preview and print a professional A4 invoice.', action('New invoice', 'primary', () => newInvoiceDialog(), 'plus')),
+    h('div', {class: 'billing'}, register, preview));
+}
+
+// ---- Payments ----
+
+async function payments() {
+  const [{payments: list}, {deals}, {settings}] = await Promise.all([api('payments'), api('deals?view=projects'), api('settings')]);
+  const month = todayIndia().slice(0, 7);
+  const owing = deals.filter(d => d.agreed_amount == null || balanceOf(d) > 0);
+  return h('div', {},
+    pagehead('Billing', 'Payments', 'Money received, what is still to collect, and receipts.'),
+    h('div', {class: 'stats'},
+      stat('#/payments', 'Received in total', inr(sum(list.map(p => p.amount))), plural(list.length, 'payment'), 'cash', 'green'),
+      stat('#/payments', 'Received this month', inr(sum(list.filter(p => p.paid_on.startsWith(month)).map(p => p.amount))), 'This calendar month', 'cal'),
+      stat('#/projects', 'Known still to collect', inr(sum(owing.map(d => balanceOf(d) || 0))), plural(deals.filter(d => d.agreed_amount == null).length, 'project price') + ' missing', 'bill', 'orange'),
+      stat('#/payments', 'Won, no advance yet', deals.filter(d => !d.received).length, 'Projects without a payment', 'alert', 'violet')),
+    h('div', {class: 'stack'},
+      panel('Still to collect', 'Projects with a balance, or with no agreed price yet.', table([['Client / Project'], [''], ['Agreed', 1], ['Received', 1], ['Balance', 1]],
+        owing.map(d => [h('div', {}, link('#/project/' + d.id, projectTitle(d), 'cell-link'), h('small', {}, d.project_name || d.service || '')),
+          d.received ? '' : badge('No advance yet', 'orange'), agreedCell(d), inr(d.received), balanceCell(d)]), 'Still to collect')),
+      panel('Payment ledger', 'Every payment you have recorded.', table([['Date'], ['Client'], ['Type'], ['Invoice'], ['Amount', 1], ['']],
+        list.map(p => [day(p.paid_on), link('#/project/' + p.deal_id, projectTitle(p), 'cell-link'), [KINDS[p.kind], p.method].filter(Boolean).join(' · '),
+          p.invoice_id ? link('#/invoices/' + p.invoice_id, p.invoice_number) : '–', inr(p.amount),
+          h('button', {type: 'button', class: 'btn small', onclick: () => printDocument(receiptPaper(p, settings))}, icon('print', 15), 'Receipt')]), 'Payments'))));
+}
+
+// ---- Reports ----
+
+async function reports() {
+  const {months, service, source, totals: t} = await api('reports');
+  const rate = row => row.won + row.lost ? Math.round(row.won / (row.won + row.lost) * 100) + '%' : '–';
+  const breakdown = (list, label) => table([[label], ['Leads', 1], ['Won', 1], ['Lost', 1], ['Win rate', 1]],
+    list.map(row => [label === 'Source' ? SOURCES[row.label] || row.label : row.label, row.leads, row.won, row.lost, rate(row)]), label);
+  const allWon = sum(source.map(r => r.won)), allLost = sum(source.map(r => r.lost));
+  return h('div', {},
+    pagehead('Insights', 'Reports', 'Know what’s quoted, agreed, invoiced and collected.',
+      h('a', {class: 'btn', href: '/api/admin/export', download: ''}, 'Download all leads (CSV)')),
+    h('div', {class: 'stats'},
+      stat('#/leads', 'Quoted (open leads)', inr(t.quoted_open), 'Quotes not yet won or lost', 'people'),
+      stat('#/projects', 'Agreed (won projects)', inr(t.agreed), t.price_missing ? plural(t.price_missing, 'project') + ' missing a price' : 'All prices set', 'box', 'violet', t.price_missing ? 'emph' : null),
+      stat('#/invoices', 'Invoiced (issued)', inr(t.invoiced), plural(t.invoice_count, 'issued invoice'), 'bill', 'orange'),
+      stat('#/payments', 'Paid (received)', inr(t.paid), allWon + allLost ? `Win rate ${Math.round(allWon / (allWon + allLost) * 100)}%` : 'No decided leads yet', 'cash', 'green')),
+    h('div', {class: 'stack'},
+      panel('Last 12 months', 'Leads received, projects won and money received each month.', table([['Month'], ['Leads', 1], ['Won', 1], ['Received', 1]],
+        months.slice().reverse().map(m => [new Date(m.month + '-01T00:00:00Z').toLocaleDateString('en-IN', {timeZone: 'UTC', month: 'short', year: 'numeric'}), m.leads, m.won, inr(m.received)]), 'Monthly')),
+      h('div', {class: 'work-grid'},
+        panel('By service', 'Win rate counts only leads marked Won or Lost.', breakdown(service, 'Service')),
+        panel('By source', 'Spam is left out.', breakdown(source, 'Source')))));
+}
+
+// ---- Settings ----
+
+async function settings() {
+  const {settings: s} = await api('settings');
+  const form = h('form', {class: 'panel-body'},
+    h('div', {class: 'form-grid'},
+      field('Business name', input('business_name', s.business_name, {maxlength: 100, placeholder: 'HiNexus (shows the logo)'})),
+      field('Website', input('website', s.website, {maxlength: 100, placeholder: 'hinexus.in'})),
+      field('Phone on invoices', input('phone', s.phone, {maxlength: 40, type: 'tel'})),
+      field('Email on invoices', input('email', s.email, {maxlength: 200, type: 'email'})),
+      field('Business address', textarea('address', s.address, {maxlength: 300, rows: 3}), true),
+      field('GSTIN (only if registered)', input('gstin', s.gstin, {maxlength: 15, pattern: '[0-9A-Za-z]{15}', title: '15 letters and numbers', autocapitalize: 'characters'})),
+      field('Default payment terms', textarea('payment_terms', s.payment_terms, {maxlength: 500, rows: 2, placeholder: 'e.g. Please pay within 7 days.'}), true),
+      field('How to pay (UPI ID or bank details)', textarea('payment_details', s.payment_details, {maxlength: 500, rows: 3}), true)),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'submit', class: 'btn primary'}, 'Save settings')));
+  onSubmit(form, async data => { await api('settings-save', data); toast('Settings saved'); await render(); });
+  return h('div', {},
+    pagehead('Workspace', 'Settings', 'Business details printed on your invoices and receipts.'),
+    h('div', {class: 'callout info'}, icon('alert'), h('span', {}, h('strong', {}, 'Only what you enter here is printed. '),
+      'Empty fields are left off. A GSTIN is shown if you add one, but no tax is calculated, so check with your accountant before charging GST.')),
+    panel('Invoice business profile', 'Shown at the top of every invoice and receipt.', form));
 }
 
 // ---- Router ----
 
-const ROUTES = {'': dashboard, leads, projects, payments, followups, reports, new: newLead, lead: leadPage};
-const NAV = {'': 'dashboard', lead: 'leads', new: 'leads'};
-let renderCount = 0;
+const NAV = [
+  ['Overview', [['', 'Dashboard', 'dash'], ['leads', 'Leads', 'people'], ['clients', 'Clients', 'client'], ['projects', 'Projects', 'box'], ['followups', 'Follow-ups', 'clock']]],
+  ['Billing', [['invoices', 'Invoices', 'bill'], ['payments', 'Payments', 'cash'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'settings']]],
+];
+const ROUTES = {'': dashboard, leads, lead: leadPage, new: newLead, clients, client: clientPage, projects, project: projectPage,
+  followups, invoices: invoicesPage, payments, reports, settings};
+const SECTION = {lead: 'leads', new: 'leads', client: 'clients', project: 'projects'};
+const TITLES = {'': 'Dashboard', leads: 'Leads', lead: 'Lead', new: 'Add lead', clients: 'Clients', client: 'Client', projects: 'Projects', project: 'Project',
+  followups: 'Follow-ups', invoices: 'Invoices', payments: 'Payments', reports: 'Reports', settings: 'Settings'};
+let badges = {followups: 0, leads: 0};
 
+function drawNav(current) {
+  const nav = document.getElementById('nav');
+  nav.replaceChildren(...NAV.flatMap(([label, items]) => [h('div', {class: 'nav-label'}, label), ...items.map(([slug, name, ic]) => {
+    const on = current === slug;
+    const count = badges[slug];
+    return h('a', {href: '#/' + slug, class: 'nav' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null}, icon(ic, 18), name,
+      count ? h('span', {class: 'nav-count', 'aria-label': `${count} waiting`}, count) : null);
+  })]));
+}
+
+const menu = document.getElementById('menu');
+menu.append(icon('menu'));
+menu.addEventListener('click', () => {
+  const open = document.getElementById('sidebar').classList.toggle('open');
+  menu.setAttribute('aria-expanded', String(open));
+});
+
+let renderCount = 0;
 async function render() {
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const page = ROUTES[name] ? name : '';
-  const current = NAV[page] ?? page;
-  for (const link of document.querySelectorAll('#nav a')) {
-    if (link.dataset.route === current) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  }
+  const page = Object.hasOwn(ROUTES, name) ? name : '';
+  const current = SECTION[page] ?? page;
+  document.getElementById('sidebar').classList.remove('open');
+  menu.setAttribute('aria-expanded', 'false');
+  document.getElementById('crumb').textContent = TITLES[page];
+  drawNav(current);
   const count = ++renderCount;
   const scroll = window.scrollY;
   const samePage = render.last === location.hash;
@@ -528,17 +1000,19 @@ async function render() {
     window.scrollTo(0, samePage ? scroll : 0);
   } catch (error) {
     if (count === renderCount) view.replaceChildren(errorBox(error));
+    return;
   }
-  refreshBadges();
+  refreshBadges(current);
 }
 
-async function refreshBadges() {
+async function refreshBadges(current) {
   try {
     const {summary: s, user} = await api('summary');
-    const set = (el, n) => { el.textContent = n; el.hidden = !n; };
-    set(document.getElementById('unread-badge'), s.unread);
-    set(document.getElementById('due-badge'), s.followups + s.untouched);
-    document.getElementById('who').replaceChildren('Signed in as ', user, h('br'), h('button', {type: 'button', class: 'link', onclick: signOut}, 'Sign out'));
+    badges = {followups: s.followups + s.untouched, leads: s.unread};
+    drawNav(current);
+    document.getElementById('who').replaceChildren(h('strong', {}, 'Signed in'), user);
+    document.getElementById('top-right').replaceChildren(h('span', {class: 'who'}, user),
+      h('button', {type: 'button', class: 'btn small', onclick: signOut}, 'Sign out'));
   } catch {
     // The page itself already shows any sign-in problem.
   }
