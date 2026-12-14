@@ -164,7 +164,11 @@
   // While the enquiry form is at the bottom of the screen, the button would sit on its fields.
   const enquiry = document.querySelector('.brief-grid form');
   if (enquiry) {
-    new IntersectionObserver(entries => widget.classList.toggle('over-form', entries.at(-1).isIntersecting),
+    new IntersectionObserver(entries => {
+      const over = entries.at(-1).isIntersecting;
+      widget.classList.toggle('over-form', over);
+      document.documentElement.classList.toggle('chat-over-form', over);
+    },
       {rootMargin: '-82% 0px 0px 0px'}).observe(enquiry);
   }
 

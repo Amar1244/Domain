@@ -2,7 +2,7 @@ const find = selector => document.querySelector(selector);
 
 // Where project briefs go. Leave a value empty to hide that option.
 // whatsapp: country code and number, digits only.
-const contact = {email: '', whatsapp: ''};
+const contact = {email: '', whatsapp: '917039190879'};
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const capabilities = [...document.querySelectorAll('[data-cap]')];
@@ -19,11 +19,18 @@ document.querySelectorAll('[data-pick]').forEach(link => link.addEventListener('
 find('#scope').addEventListener('click', () => { find('#service').value = find('#cap-title').textContent; });
 // Show direct contact links for whichever details are filled in above.
 const ways = [];
+// The phone number from above also gets a Call link.
+if (contact.whatsapp) {
+  const call = document.createElement('a');
+  call.href = 'tel:+' + contact.whatsapp;
+  call.textContent = 'Call +' + contact.whatsapp.replace(/^91(\d{5})(\d{5})$/, '91 $1 $2');
+  ways.push(call);
+}
 ['whatsapp', 'email'].forEach(way => {
   if (!contact[way]) return;
   const link = document.createElement('a');
-  link.href = way === 'email' ? 'mailto:' + contact.email : 'https://wa.me/' + contact.whatsapp;
-  link.textContent = way === 'email' ? contact.email : 'WhatsApp +' + contact.whatsapp;
+  link.href = way === 'email' ? 'mailto:' + contact.email : 'https://wa.me/' + contact.whatsapp + '?text=' + encodeURIComponent("Hi HiNexus, I'd like to discuss a project.");
+  link.textContent = way === 'email' ? contact.email : 'WhatsApp +' + contact.whatsapp.replace(/^91(\d{5})(\d{5})$/, '91 $1 $2');
   ways.push(link);
 });
 if (ways.length) {

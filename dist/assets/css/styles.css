@@ -419,3 +419,24 @@ form ::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
 .legal ul { padding-left: 1.25rem; }
 .legal a { text-decoration: underline; }
 @media (max-width: 800px) { .legal { padding-top: 9.5rem; } }
+
+/* Call and WhatsApp buttons, stacked above the chat robot (bottom right). */
+.quick-contact { position: fixed; z-index: 29; right: calc(max(1rem, env(safe-area-inset-right)) + .425rem); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 5rem); display: grid; gap: .7rem; }
+.quick-contact.solo { bottom: max(1rem, env(safe-area-inset-bottom)); }
+.quick-contact a { width: 3.4rem; height: 3.4rem; display: grid; place-items: center; border-radius: 50%; color: #fff; box-shadow: 0 .4rem 1.2rem rgba(0, 0, 0, .22); transition: transform .2s ease, box-shadow .2s ease; }
+.quick-contact .qc-wa { background: #25d366; }
+.quick-contact .qc-call { background: #16171a; border: 2px solid var(--peach, #ffad86); }
+.qc-wa svg { width: 1.85rem; height: 1.85rem; fill: currentColor; }
+.qc-call svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.quick-contact a:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 .6rem 1.5rem rgba(0, 0, 0, .28); }
+.quick-contact a:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
+@media (max-width: 800px) {
+  .quick-contact { right: calc(max(1rem, env(safe-area-inset-right)) + .2rem); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.1rem); gap: .6rem; }
+  .quick-contact.solo { bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .quick-contact a { width: 3rem; height: 3rem; }
+  .qc-wa svg { width: 1.6rem; height: 1.6rem; }
+  .qc-call svg { width: 1.3rem; height: 1.3rem; }
+  /* Off the enquiry form on phones, like the chat button. */
+  .chat-over-form .quick-contact { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { .quick-contact a { transition: none; } }
