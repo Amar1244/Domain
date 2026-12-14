@@ -261,7 +261,8 @@ function changedFields(saved, data) {
 // ---- Dialog and printing ----
 
 const dialogBox = document.getElementById('dialog');
-function openDialog(title, body) {
+function openDialog(title, body, {wide = false} = {}) {
+  dialogBox.classList.toggle('wide', wide);
   dialogBox.replaceChildren(
     h('div', {class: 'dialog-head'}, h('h2', {id: 'dialog-title'}, title),
       h('button', {type: 'button', class: 'btn', 'aria-label': 'Close', onclick: closeDialog}, icon('close'))),
@@ -304,24 +305,84 @@ function invoicePaper(detail) {
   const due = Math.max(inv.total - inv.paid, 0);
   return paperDocument({
     title: inv.status === 'draft' ? 'Draft invoice' : 'Invoice', number: inv.number, settings, isVoid: inv.status === 'void',
-    partyLabel: 'Bill to', party: projectTitle(deal),
-    partyLines: [deal.client_name && deal.business && deal.business !== deal.client_name ? deal.business : null, deal.project_name || deal.service].filter(Boolean).join('\n'),
+    partyLabel: 'Bill to', ...billToParty(detail.client, deal),
     dates: [['Issue date', day(inv.issue_date)], ['Due date', inv.due_date ? day(inv.due_date) : 'On receipt']],
     rows: items,
-    totals: [['Invoice total', inr(inv.total)], ['Already paid', inr(inv.paid)], ['Balance due', inr(due)]],
+    totals: [['Invoice total', inr(inv.total)], ['Received', inr(inv.paid)], ['Balance due', inr(due)]],
     notes: [inv.terms ? ['Payment terms', inv.terms] : null, settings?.payment_details ? ['How to pay', settings.payment_details] : null].filter(Boolean),
   });
 }
 
-function receiptPaper(payment, settings) {
+// A receipt shows this payment and where the whole project stands after it.
+function receiptPaper({payment, deal, client, received_to_date: toDate, settings}) {
+  const agreed = deal.agreed_amount;
+  const totals = [['Amount received', inr(payment.amount)]];
+  if (agreed != null) totals.push(['Project total', inr(agreed)], ['Received to date', inr(toDate)], ['Balance remaining', inr(Math.max(agreed - toDate, 0))]);
+  else totals.push(['Received to date', inr(toDate)]);
   return paperDocument({
     title: 'Payment receipt', number: 'RCPT-' + String(payment.id).padStart(4, '0'), settings,
-    partyLabel: 'Received from', party: projectTitle(payment), partyLines: payment.project_name || '',
-    dates: [['Received', day(payment.paid_on)], ['Method', payment.method || 'Not recorded']],
-    rows: [{description: `${KINDS[payment.kind]}${payment.invoice_number ? ' for ' + payment.invoice_number : ''}`, qty: 1, rate: payment.amount}],
-    totals: [['Amount received', inr(payment.amount)]],
+    partyLabel: 'Received from', ...billToParty(client, deal),
+    dates: [['Date received', day(payment.paid_on)], ['Method', payment.method || 'Not recorded'], ...(payment.invoice_number ? [['Against invoice', payment.invoice_number]] : [])],
+    rows: [{description: `${KINDS[payment.kind]} for ${deal.project_name || deal.service || 'the project'}`, qty: 1, rate: payment.amount}],
+    totals,
     notes: payment.note ? [['Note', payment.note]] : [],
   });
+}
+
+// ---- Bill-to details, shared by invoices and receipts ----
+
+const BILL_KEYS = ['name', 'business', 'phone', 'email', 'city'];
+function billToParty(client, deal) {
+  // The client record wins; anything it lacks comes from the original lead.
+  const c = Object.fromEntries(BILL_KEYS.map(key => [key, client?.[key] || (key === 'name' ? projectTitle(deal) : deal[key])]));
+  const name = c.name;
+  return {party: name, partyLines: [c.business && c.business !== name ? c.business : null, c.phone, c.email, c.city, deal.project_name || deal.service]
+    .filter(Boolean).join('\n')};
+}
+function billToFields(client, deal) {
+  const value = key => client?.[key] || (key === 'name' ? projectTitle(deal) : deal[key]);
+  return h('fieldset', {class: 'form-section'}, h('legend', {}, 'Bill to'),
+    h('div', {class: 'form-grid'},
+      field('Client name *', input('bill_name', value('name'), {maxlength: 100, required: true})),
+      field('Business', input('bill_business', value('business'), {maxlength: 120})),
+      field('Phone', input('bill_phone', value('phone'), {maxlength: 32, type: 'tel'})),
+      field('Email', input('bill_email', value('email'), {maxlength: 200, type: 'email'})),
+      field('City', input('bill_city', value('city'), {maxlength: 80}))),
+    h('p', {class: 'form-note'}, client ? 'Changes here are saved to the client record, so every invoice and receipt uses them.'
+      : 'This project has no client record, so these details are not saved.'));
+}
+async function saveBillTo(client, data) {
+  if (!client) return;
+  const changes = changedFields(client, Object.fromEntries(BILL_KEYS.map(key => [key, data['bill_' + key] ?? ''])));
+  if (Object.keys(changes).length) await api('client-save', {id: client.id, changes});
+}
+
+// Editable invoice lines with a running total.
+function lineEditor(items, onChange) {
+  const lines = h('div', {});
+  const addLine = item => {
+    const row = h('div', {class: 'item-fields'},
+      h('label', {}, 'Description', input('description', item?.description, {maxlength: 200, required: true})),
+      h('label', {}, 'Qty', input('qty', item?.qty ?? 1, {type: 'number', min: 1, max: 10000, step: 1, required: true, inputmode: 'numeric'})),
+      h('label', {}, 'Rate (₹)', amountInput('rate', item?.rate ?? '', {required: true})),
+      h('button', {type: 'button', class: 'btn small quiet danger', 'aria-label': 'Remove line', onclick: () => { if (lines.children.length > 1) { row.remove(); onChange?.(); } }}, icon('close', 15)));
+    lines.append(row);
+  };
+  (items.length ? items : [null]).forEach(addLine);
+  lines.addEventListener('input', () => onChange?.());
+  const read = () => [...lines.querySelectorAll('.item-fields')].map(row => ({
+    description: row.querySelector('[name=description]').value, qty: Number(row.querySelector('[name=qty]').value), rate: row.querySelector('[name=rate]').value}));
+  return {
+    element: h('div', {}, lines, h('div', {class: 'line-actions'}, h('button', {type: 'button', class: 'btn small', onclick: () => { addLine(null); onChange?.(); }}, icon('plus'), 'Add line'))),
+    read,
+    total: () => sum(read().map(r => (r.qty || 0) * (Number(r.rate) || 0))),
+  };
+}
+const totalsList = pairs => h('dl', {class: 'review-totals'}, pairs.flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]));
+const addDays = n => new Date(Date.now() + 330 * 60e3 + n * 864e5).toISOString().slice(0, 10);
+function reviewChecks(list) {
+  if (!list.length) return h('p', {class: 'review-ok'}, icon('check', 16), 'Everything looks ready.');
+  return h('ul', {class: 'review-checks'}, list.map(([tone, message, fix]) => h('li', {class: tone}, icon(tone === 'warn' ? 'alert' : 'note', 16), h('span', {}, message), fix || null)));
 }
 
 // ---- Shared forms ----
@@ -348,25 +409,181 @@ function paymentForm(deal, {invoiceId, unapplied} = {}) {
   return h('div', {}, intro, form);
 }
 
-async function newInvoiceDialog(dealId) {
-  if (dealId) {
-    const {id} = await api('invoice-create', {deal_id: dealId});
-    toast('Draft invoice created');
+function paymentEditForm(p, done) {
+  const form = h('form', {},
+    h('div', {class: 'form-grid'},
+      field('Type', select('kind', Object.entries(KINDS), p.kind)),
+      field('Amount (₹)', input('amount', p.amount, {type: 'number', min: 1, max: 1000000000, step: 1, inputmode: 'numeric', required: true})),
+      field('Date received', input('paid_on', p.paid_on, {type: 'date', required: true})),
+      field('Method', select('method', [['', 'Not set'], ...METHODS.map(m => [m, m])], p.method || '')),
+      field('Note', input('note', p.note, {maxlength: 300}), true)),
+    h('p', {class: 'form-note'}, 'The change is noted in the project timeline.'),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
+      h('button', {type: 'submit', class: 'btn primary'}, 'Save payment')));
+  onSubmit(form, async data => {
+    await api('payment-edit', {id: p.id, ...data});
+    closeDialog();
+    toast('Payment updated');
+    await render();
+    if (done) await done();
+  });
+  return form;
+}
+
+// Total price and advance, asked when a lead is won and editable from the project.
+function termsDialog(d, {win = false, extra = {}} = {}) {
+  const already = d.received || 0;
+  const price = amountInput('agreed_amount', d.agreed_amount ?? (extra.quoted_amount || null) ?? d.quoted_amount ?? '', {placeholder: 'Leave empty if not agreed yet'});
+  const advance = amountInput('advance_amount', '', {placeholder: '0'});
+  const summary = h('div', {});
+  const update = () => {
+    const total = price.value === '' ? null : Number(price.value);
+    const got = already + (Number(advance.value) || 0);
+    summary.replaceChildren(totalsList([['Total price', total == null ? 'Not set' : inr(total)], ['Received', inr(got)],
+      ['Balance', total == null ? 'Unknown until the price is set' : inr(Math.max(total - got, 0))]]));
+  };
+  price.addEventListener('input', update);
+  advance.addEventListener('input', update);
+  const form = h('form', {},
+    h('div', {class: 'form-grid'}, field('Total price agreed (₹)', price, true)),
+    h('fieldset', {class: 'form-section'}, h('legend', {}, already ? 'Another payment received now (optional)' : 'Advance received (optional)'),
+      already ? h('p', {class: 'form-note'}, `Already recorded for this project: ${inr(already)}. Only enter new money here.`) : null,
+      h('div', {class: 'form-grid'},
+        field('Amount (₹)', advance),
+        field('Date received', input('advance_date', todayIndia(), {type: 'date'})),
+        field('Method', select('advance_method', [['', 'Not set'], ...METHODS.map(m => [m, m])], 'UPI')))),
+    summary,
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
+      h('button', {type: 'submit', class: 'btn primary'}, win ? 'Start project' : 'Save')));
+  onSubmit(form, async data => {
+    const changes = {...extra};
+    if (win) changes.stage = 'won';
+    if (String(d.agreed_amount ?? '') !== data.agreed_amount.trim()) changes.agreed_amount = data.agreed_amount;
+    if (Object.keys(changes).length) await api('update', {id: d.id, changes});
+    if (Number(data.advance_amount) > 0) {
+      if (!data.advance_date) throw new Error('Enter the date the money was received.');
+      await api('payment', {deal_id: d.id, kind: already ? 'part' : 'advance', amount: data.advance_amount, paid_on: data.advance_date, method: data.advance_method});
+    }
+    closeDialog();
+    toast(win ? 'Project started' : 'Saved');
+    if (win) location.hash = '#/project/' + d.id; else await render();
+  });
+  update();
+  openDialog(win ? `Start project · ${d.name || 'lead'}` : 'Price and payments', form);
+}
+
+// Review before an invoice is made: who it is for, the lines, money already received, and terms.
+async function invoiceCreateReview(dealId) {
+  const [{deal: d, client, payments: paid, invoices}, {settings}] = await Promise.all([api('deal?id=' + encodeURIComponent(dealId)), api('settings')]);
+  const billed = sum(invoices.filter(i => i.status !== 'void').map(i => i.total));
+  const remaining = d.agreed_amount == null ? null : Math.max(d.agreed_amount - billed, 0);
+  const unapplied = paid.filter(p => !p.invoice_id).sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id);
+  const summary = h('div', {});
+  const checks = unapplied.map(p => {
+    const box = h('input', {type: 'checkbox', value: String(p.id)});
+    box.checked = true;
+    return [p, box];
+  });
+  const update = () => {
+    const total = lines.total();
+    const less = sum(checks.filter(([, box]) => box.checked).map(([p]) => p.amount));
+    summary.replaceChildren(totalsList([['Invoice total', inr(total)], ['Received earlier', inr(less)], ['Balance due', inr(Math.max(total - less, 0))]]));
+  };
+  const lines = lineEditor([{description: d.project_name || d.service || 'Professional services', qty: 1, rate: remaining || ''}], update);
+  for (const [, box] of checks) box.addEventListener('change', update);
+  const priceNote = d.agreed_amount == null
+    ? h('p', {class: 'callout warn'}, icon('alert'), h('span', {}, 'No total price is set for this project. Enter the amount below, or set the price on the project first.'))
+    : billed ? h('p', {class: 'form-note'}, `${inr(billed)} of the ${inr(d.agreed_amount)} total is already on other invoices.`) : null;
+  let issueNow = true;
+  const form = h('form', {},
+    billToFields(client, d),
+    h('fieldset', {class: 'form-section'}, h('legend', {}, 'What you are billing'), priceNote, lines.element),
+    checks.length ? h('fieldset', {class: 'form-section'}, h('legend', {}, 'Already received'),
+      h('p', {class: 'form-note'}, 'Ticked payments are shown as received on this invoice, so the client is not asked for them again.'),
+      h('div', {class: 'check-list'}, checks.map(([p, box]) => h('label', {class: 'check-line'}, box,
+        `${inr(p.amount)} ${KINDS[p.kind].toLowerCase()} · ${day(p.paid_on)}${p.method ? ' · ' + p.method : ''}`)))) : null,
+    h('fieldset', {class: 'form-section'}, h('legend', {}, 'Dates and terms'),
+      h('div', {class: 'form-grid'},
+        field('Due date', input('due_date', addDays(7), {type: 'date', min: todayIndia()})),
+        field('Payment terms', textarea('terms', settings.payment_terms || '', {maxlength: 1000, rows: 2}), true))),
+    summary,
+    h('p', {class: 'form-note'}, 'No tax is added. Amounts are in rupees.'),
+    h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
+      h('button', {type: 'submit', class: 'btn', onclick: () => { issueNow = false; }}, 'Save as draft'),
+      h('button', {type: 'submit', class: 'btn primary', onclick: () => { issueNow = true; }}, 'Create invoice')));
+  onSubmit(form, async data => {
+    if (issueNow && !(lines.total() > 0)) throw new Error('Enter the amount to bill before creating the invoice.');
+    await saveBillTo(client, data);
+    const {id} = await api('invoice-create', {deal_id: d.id, items: lines.read(), due_date: data.due_date || null, terms: data.terms,
+      apply: checks.filter(([, box]) => box.checked).map(([p]) => p.id), issue: issueNow});
+    closeDialog();
+    toast(issueNow ? 'Invoice created' : 'Draft saved');
+    await render();
     location.hash = '#/invoices/' + id;
-    return;
-  }
+  });
+  update();
+  openDialog('Create invoice · ' + projectTitle(d), form, {wide: true});
+}
+
+// Checks before an invoice is downloaded, with a way to fix each one.
+function invoicePrintReview(detail) {
+  const {invoice: inv, deal, client, unapplied, settings} = detail;
+  const reopen = async () => { await render(); invoicePrintReview(await api('invoice?id=' + inv.id)); };
+  const due = Math.max(inv.total - inv.paid, 0);
+  const who = billToParty(client, deal);
+  const list = [];
+  if (inv.status === 'draft') list.push(['warn', 'This is still a draft, so it prints as “Draft invoice”.',
+    action('Issue it now', 'small', async () => { await api('invoice-status', {id: inv.id, status: 'issued'}); toast('Invoice issued'); await reopen(); })]);
+  if (inv.status === 'void') list.push(['warn', 'This invoice is void and prints with a VOID stamp.']);
+  if (inv.status !== 'void' && unapplied.length) list.push(['warn', `${inr(sum(unapplied.map(p => p.amount)))} received earlier is not counted on this invoice.`,
+    action('Count it', 'small', async () => {
+      for (const p of unapplied) await api('payment-apply', {invoice_id: inv.id, payment_id: p.id});
+      toast('Counted on ' + inv.number);
+      await reopen();
+    })]);
+  if (!(client?.phone || client?.email || deal.phone || deal.email)) list.push(['warn', 'No phone or email for the client is shown.']);
+  if (!(inv.total > 0)) list.push(['warn', 'The invoice total is ₹0.']);
+  if (!settings?.payment_details) list.push(['info', 'Your UPI or bank details are not in Settings, so “How to pay” is left off.', link('#/settings', 'Open Settings', 'btn small')]);
+  const body = h('div', {class: 'review'},
+    h('div', {class: 'review-grid'},
+      h('div', {}, h('h3', {}, 'Bill to'), h('p', {}, h('b', {}, who.party), h('br'), h('span', {class: 'paper-lines'}, who.partyLines))),
+      h('div', {}, h('h3', {}, inv.number), totalsList([['Issue date', day(inv.issue_date)], ['Due date', inv.due_date ? day(inv.due_date) : 'On receipt'],
+        ['Invoice total', inr(inv.total)], ['Received', inr(inv.paid)], ['Balance due', inr(due)]]))),
+    h('h3', {}, 'Before you download'), reviewChecks(list),
+    h('div', {class: 'dialog-actions'},
+      inv.status !== 'void' ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog(`Edit ${inv.number}`, invoiceEditForm(detail, reopen), {wide: true})}, 'Update details') : null,
+      h('button', {type: 'button', class: 'btn primary', onclick: () => { closeDialog(); printDocument(invoicePaper(detail)); }}, icon('print'), 'Proceed to download')));
+  openDialog('Download ' + inv.number, body, {wide: true});
+}
+
+// Receipt preview with checks, before it is downloaded.
+async function receiptReview(paymentId) {
+  const detail = await api('receipt?id=' + encodeURIComponent(paymentId));
+  const {payment: p, deal, client} = detail;
+  const again = async () => { await render(); await receiptReview(p.id); };
+  const list = [];
+  if (deal.agreed_amount == null) list.push(['info', 'The project total is not set, so the receipt shows no balance.',
+    h('button', {type: 'button', class: 'btn small', onclick: () => termsDialog(deal)}, 'Set price')]);
+  if (!(client?.phone || client?.email || deal.phone || deal.email)) list.push(['warn', 'No phone or email for the client is shown.']);
+  const body = h('div', {class: 'review'},
+    reviewChecks(list),
+    h('div', {class: 'paper-area review-paper'}, receiptPaper(detail)),
+    h('div', {class: 'dialog-actions'},
+      h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Edit payment', paymentEditForm(p, again))}, 'Edit payment'),
+      client ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog('Edit client details', clientForm(client, again))}, 'Edit client details') : null,
+      h('button', {type: 'button', class: 'btn primary', onclick: () => { closeDialog(); printDocument(receiptPaper(detail)); }}, icon('print'), 'Proceed to download')));
+  openDialog('Receipt RCPT-' + String(p.id).padStart(4, '0'), body, {wide: true});
+}
+
+async function newInvoiceDialog(dealId) {
+  if (dealId) return invoiceCreateReview(dealId);
   const {deals} = await api('deals?view=projects');
   if (!deals.length) return openDialog('New invoice', empty('Invoices belong to a project. Mark a lead as Won first.'));
   const form = h('form', {},
     h('div', {class: 'form-grid'}, field('Project', select('deal_id', deals.map(d => [String(d.id), `${projectTitle(d)} · ${d.project_name || d.service || 'Project'}`]), String(deals[0].id)), true)),
     h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'),
-      h('button', {type: 'submit', class: 'btn primary'}, 'Create draft')));
-  onSubmit(form, async data => {
-    const {id} = await api('invoice-create', {deal_id: Number(data.deal_id)});
-    closeDialog();
-    toast('Draft invoice created');
-    location.hash = '#/invoices/' + id;
-  });
+      h('button', {type: 'submit', class: 'btn primary'}, 'Next')));
+  onSubmit(form, async data => { await invoiceCreateReview(Number(data.deal_id)); });
   openDialog('New invoice', form);
 }
 
@@ -614,12 +831,16 @@ async function leadPage(id) {
   onSubmit(progress, async data => {
     const changes = changedFields(d, data);
     if (!Object.keys(changes).length) return toast('Nothing changed');
-    await save(changes, changes.stage === 'won' ? 'Moved to projects' : 'Saved');
+    if (changes.stage === 'won') {
+      const {stage, ...rest} = changes;
+      return termsDialog(d, {win: true, extra: rest});
+    }
+    await save(changes, 'Saved');
   });
   const quick = h('div', {class: 'action-row'},
     d.stage === 'won' ? link('#/project/' + d.id, 'Open project', 'btn primary') : null,
     d.stage === 'new' ? action('Mark contacted', '', () => save({stage: 'contacted'}, 'Marked as contacted')) : null,
-    OPEN.includes(d.stage) ? action('Won, start project', 'primary', async () => { await api('update', {id: d.id, changes: {stage: 'won'}}); toast('Moved to projects'); location.hash = '#/project/' + d.id; }) : null,
+    OPEN.includes(d.stage) ? h('button', {type: 'button', class: 'btn primary', onclick: () => termsDialog(d, {win: true})}, 'Won, start project') : null,
     action(d.archived ? 'Restore' : 'Archive', '', () => save({archived: !d.archived}, d.archived ? 'Restored' : 'Archived')),
     d.stage === 'spam' ? action('Not spam', '', () => save({stage: 'new'}, 'Moved back to leads')) : action('Spam', 'danger', () => save({stage: 'spam'}, 'Marked as spam')),
     action('Delete', 'danger', async () => { if (await deleteLead(d)) location.hash = '#/leads'; }, 'trash'));
@@ -774,29 +995,44 @@ async function projectPage(id) {
   const demo = panel('Demo link', 'Share progress with the client.', h('div', {class: 'panel-body'},
     d.demo_url ? h('a', {class: 'btn', href: d.demo_url, target: '_blank', rel: 'noopener noreferrer'}, 'Open demo link')
       : h('button', {type: 'button', class: 'btn', onclick: edit}, 'Add demo link')));
-  const billing = panel('Invoices and payments', `${inr(d.received)} received in total.`, h('div', {},
-    invoices.length ? h('ul', {class: 'mini-list'}, invoices.map(inv => h('li', {},
-      h('div', {}, link('#/invoices/' + inv.id, inv.number, 'cell-link'), h('small', {}, `${inr(inv.total)} · ${inr(inv.paid)} applied`)), invoiceBadge(inv)))) : null,
-    paid.length ? h('ul', {class: 'mini-list'}, paid.map(p => h('li', {},
-      h('div', {}, h('b', {}, inr(p.amount)), ' ', KINDS[p.kind], h('small', {}, [day(p.paid_on), p.method, p.invoice_number ? 'applied to ' + p.invoice_number : 'not applied to an invoice'].filter(Boolean).join(' · '))),
-      action('Remove', 'small quiet danger', async () => {
-        if (!confirm(`Remove this ${inr(p.amount)} payment? Only do this if it was recorded by mistake.`)) return;
-        await api('payment-delete', {id: p.id});
-        toast('Payment removed');
-        await render();
-      })))) : null,
-    !invoices.length && !paid.length ? empty('No invoices or payments yet.') : null));
+  const money = h('section', {class: 'panel money-panel'},
+    h('div', {class: 'panel-head'}, h('div', {}, h('h2', {}, 'Money'), h('p', {}, 'Price, payments, receipts and invoices.')),
+      h('button', {type: 'button', class: 'btn small', onclick: () => termsDialog(d)}, 'Edit price')),
+    h('div', {class: 'money-strip'}, [['Total price', agreedCell(d)], ['Received', inr(d.received)], ['Balance', balanceCell(d)]]
+      .map(([label, value]) => h('div', {}, h('span', {}, label), h('b', {}, value)))),
+    h('div', {class: 'panel-body'},
+      h('div', {class: 'action-row'},
+        h('button', {type: 'button', class: 'btn small', onclick: () => openDialog('Record a payment', paymentForm(d))}, icon('plus', 15), 'Record payment'),
+        action('Create invoice', 'small light', () => newInvoiceDialog(d.id), 'bill')),
+      h('h3', {class: 'mini-head'}, 'Payments'),
+      paid.length ? h('ul', {class: 'mini-list'}, paid.map(p => h('li', {},
+        h('div', {}, h('b', {}, inr(p.amount)), ' ', KINDS[p.kind],
+          h('small', {}, [day(p.paid_on), p.method, p.invoice_number ? 'counted on ' + p.invoice_number : null].filter(Boolean).join(' · '))),
+        h('div', {class: 'action-row'},
+          action('Receipt', 'small', () => receiptReview(p.id), 'print'),
+          h('button', {type: 'button', class: 'btn small quiet', onclick: () => openDialog('Edit payment', paymentEditForm(p))}, 'Edit'),
+          action('Remove', 'small quiet danger', async () => {
+            if (!confirm(`Remove this ${inr(p.amount)} payment? Only do this if it was recorded by mistake.`)) return;
+            await api('payment-delete', {id: p.id});
+            toast('Payment removed');
+            await render();
+          }))))) : empty('No payments yet.'),
+      h('h3', {class: 'mini-head'}, 'Invoices'),
+      invoices.length ? h('ul', {class: 'mini-list'}, invoices.map(inv => h('li', {},
+        h('div', {}, link('#/invoices/' + inv.id, inv.number, 'cell-link'), h('small', {}, `${inr(inv.total)} · ${inr(inv.paid)} received`)), invoiceBadge(inv))))
+        : empty('No invoices yet.')));
   const leadInfo = panel('Original lead', null, h('div', {class: 'panel-body'},
     h('p', {class: 'form-note'}, [d.name, d.phone, SOURCES[d.source], d.ref].filter(Boolean).join(' · ')), link('#/lead/' + d.id, 'Open lead and contact details')));
   return h('div', {},
     pagehead('Project', projectTitle(d), d.project_name || d.service || ''),
     brief,
+    money,
     h('div', {class: 'project-panels'},
       h('div', {class: 'stack'}, timelinePanel(d, notes, paid, invoices, activity)),
       h('div', {class: 'stack'},
         checklist('Handover checklist', 'Tick each step as you hand the project over.', 'handover', items, d.id),
         checklist('Client approvals', 'What the client has signed off.', 'approval', items, d.id),
-        demo, billing, leadInfo)));
+        demo, leadInfo)));
 }
 
 // ---- Follow-ups ----
@@ -814,34 +1050,26 @@ async function followups() {
 
 // ---- Invoices ----
 
-function invoiceEditForm(detail) {
-  const {invoice: inv, items} = detail;
-  const lines = h('div', {});
-  const addLine = item => {
-    const row = h('div', {class: 'item-fields'},
-      h('label', {}, 'Description', input('description', item?.description, {maxlength: 200, required: true})),
-      h('label', {}, 'Qty', input('qty', item?.qty ?? 1, {type: 'number', min: 1, max: 10000, step: 1, required: true, inputmode: 'numeric'})),
-      h('label', {}, 'Rate (₹)', amountInput('rate', item?.rate ?? '', {required: true})),
-      h('button', {type: 'button', class: 'btn small quiet danger', 'aria-label': 'Remove line', onclick: () => { if (lines.children.length > 1) row.remove(); }}, icon('close', 15)));
-    lines.append(row);
-  };
-  (items.length ? items : [null]).forEach(addLine);
+function invoiceEditForm(detail, done) {
+  const {invoice: inv, items, client, deal} = detail;
+  const lines = lineEditor(items);
   const form = h('form', {},
-    h('div', {class: 'form-grid'},
-      field('Issue date', input('issue_date', inv.issue_date, {type: 'date', required: true})),
-      field('Due date', input('due_date', inv.due_date, {type: 'date'}))),
-    h('p', {class: 'form-note'}, 'Lines'), lines,
-    h('div', {class: 'line-actions'}, h('button', {type: 'button', class: 'btn small', onclick: () => addLine(null)}, icon('plus'), 'Add line')),
-    h('div', {class: 'form-grid'}, field('Payment terms', textarea('terms', inv.terms, {maxlength: 1000, rows: 2}), true)),
+    billToFields(client, deal),
+    h('fieldset', {class: 'form-section'}, h('legend', {}, 'Lines'), lines.element),
+    h('fieldset', {class: 'form-section'}, h('legend', {}, 'Dates and terms'),
+      h('div', {class: 'form-grid'},
+        field('Issue date', input('issue_date', inv.issue_date, {type: 'date', required: true})),
+        field('Due date', input('due_date', inv.due_date, {type: 'date'})),
+        field('Payment terms', textarea('terms', inv.terms, {maxlength: 1000, rows: 2}), true))),
     h('p', {class: 'form-note'}, 'No tax is added. Amounts are in rupees.'),
     h('div', {class: 'dialog-actions'}, h('button', {type: 'button', class: 'btn', onclick: closeDialog}, 'Cancel'), h('button', {type: 'submit', class: 'btn primary'}, 'Save invoice')));
   onSubmit(form, async (data, f) => {
-    const rows = [...lines.querySelectorAll('.item-fields')].map(row => ({
-      description: row.querySelector('[name=description]').value, qty: Number(row.querySelector('[name=qty]').value), rate: row.querySelector('[name=rate]').value}));
-    await api('invoice-save', {id: inv.id, issue_date: f.elements.issue_date.value, due_date: f.elements.due_date.value, terms: f.elements.terms.value, items: rows});
+    await saveBillTo(client, data);
+    await api('invoice-save', {id: inv.id, issue_date: f.elements.issue_date.value, due_date: f.elements.due_date.value, terms: f.elements.terms.value, items: lines.read()});
     closeDialog();
     toast('Invoice saved');
     await render();
+    if (done) await done();
   });
   return form;
 }
@@ -859,10 +1087,10 @@ async function invoicesPage(selectedId) {
     const {invoice: inv, deal, unapplied} = detail;
     const due = Math.max(inv.total - inv.paid, 0);
     const tools = h('div', {class: 'action-row'},
-      inv.status !== 'void' ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog(`Edit ${inv.number}`, invoiceEditForm(detail))}, 'Edit') : null,
+      inv.status !== 'void' ? h('button', {type: 'button', class: 'btn', onclick: () => openDialog(`Edit ${inv.number}`, invoiceEditForm(detail), {wide: true})}, 'Edit') : null,
       inv.status === 'draft' ? action('Issue invoice', 'primary', async () => { await api('invoice-status', {id: inv.id, status: 'issued'}); toast('Invoice issued'); await render(); }) : null,
       inv.status === 'issued' && due > 0 ? h('button', {type: 'button', class: 'btn light', onclick: () => openDialog('Record payment for ' + inv.number, paymentForm(deal, {invoiceId: inv.id, unapplied}))}, 'Record payment') : null,
-      h('button', {type: 'button', class: 'btn', onclick: () => printDocument(invoicePaper(detail))}, icon('print'), 'Print / Save PDF'));
+      h('button', {type: 'button', class: 'btn', onclick: () => invoicePrintReview(detail)}, icon('print'), 'Print / Save PDF'));
     const apply = inv.status !== 'void' && unapplied.length ? h('div', {class: 'callout info'}, icon('cash'), h('div', {},
       h('p', {}, h('strong', {}, 'Money already received for this project. '), 'Apply it to this invoice instead of recording it again:'),
       h('div', {class: 'action-row'}, unapplied.map(p => action(`Apply ${inr(p.amount)} ${KINDS[p.kind].toLowerCase()} (${day(p.paid_on)})`, 'small', async () => {
@@ -970,7 +1198,7 @@ async function sales(month) {
 }
 
 async function payments() {
-  const [{payments: list}, {deals}, {settings}] = await Promise.all([api('payments'), api('deals?view=projects'), api('settings')]);
+  const [{payments: list}, {deals}] = await Promise.all([api('payments'), api('deals?view=projects')]);
   const month = todayIndia().slice(0, 7);
   const owing = deals.filter(d => d.agreed_amount == null || balanceOf(d) > 0);
   return h('div', {},
@@ -987,7 +1215,7 @@ async function payments() {
       panel('Payment ledger', 'Every payment you have recorded.', table([['Date'], ['Client'], ['Type'], ['Invoice'], ['Amount', 1], ['']],
         list.map(p => [day(p.paid_on), link('#/project/' + p.deal_id, projectTitle(p), 'cell-link'), [KINDS[p.kind], p.method].filter(Boolean).join(' · '),
           p.invoice_id ? link('#/invoices/' + p.invoice_id, p.invoice_number) : '–', inr(p.amount),
-          h('button', {type: 'button', class: 'btn small', onclick: () => printDocument(receiptPaper(p, settings))}, icon('print', 15), 'Receipt')]), 'Payments'))));
+          h('button', {type: 'button', class: 'btn small', onclick: () => receiptReview(p.id).catch(fail)}, icon('print', 15), 'Receipt')]), 'Payments'))));
 }
 
 // ---- Reports ----

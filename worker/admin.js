@@ -221,7 +221,8 @@ async function dealDetail(db, id) {
     rows(db.prepare('SELECT id, kind, label, done_at FROM project_items WHERE deal_id = ? ORDER BY kind, sort, id').bind(id)),
     rows(db.prepare(`SELECT * FROM (${INVOICES}) WHERE deal_id = ? ORDER BY id DESC`).bind(id)),
   ]);
-  return {deal, notes, payments, activity, items, invoices};
+  const client = deal.client_id ? await db.prepare('SELECT * FROM clients WHERE id = ?').bind(deal.client_id).first() : null;
+  return {deal, client, notes, payments, activity, items, invoices};
 }
 
 async function paymentList(db) {
@@ -353,6 +354,7 @@ const FIELDS = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const showDate = date => `${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
 const inr = amount => '₹' + String(amount).replace(/(\d)(?=(\d\d)+\d$)/g, '$1,');
+const plural = (n, word) => `${n} ${n === 1 ? word : word + "s"}`;
 function describe(key, before, after) {
   const [, label, kind] = FIELDS[key];
   if (key === 'archived') return after ? 'Archived' : 'Restored from archive';
@@ -476,6 +478,38 @@ async function addPayment(db, data, user) {
   if (!row) return reply(404, {ok: false});
   await log(db, dealId, user, `${KINDS[kind]} received: ${inr(amount)}${method ? ' by ' + method : ''}`).run();
   return reply(200, {ok: true});
+}
+
+async function editPayment(db, data, user) {
+  const payment = await db.prepare('SELECT id, deal_id, kind, amount, paid_on, method, note FROM payments WHERE id = ?').bind(id(data?.id)).first();
+  if (!payment) return reply(404, {ok: false});
+  const next = {kind: oneOf(KINDS)(data.kind), amount: rupees(data.amount), paid_on: day(data.paid_on),
+    method: data.method ? (METHODS.includes(data.method) ? data.method : undefined) : null, note: text(300)(data.note)};
+  if (!next.amount || !next.paid_on || next.method === undefined) throw new Invalid();
+  const changed = Object.keys(next).filter(key => (next[key] ?? null) !== (payment[key] ?? null));
+  if (!changed.length) return reply(200, {ok: true});
+  const show = {kind: v => KINDS[v], amount: inr, paid_on: showDate, method: v => v || 'not set', note: v => v || 'none'};
+  const label = {kind: 'type', amount: 'amount', paid_on: 'date', method: 'method', note: 'note'};
+  await db.batch([
+    db.prepare(`UPDATE payments SET ${changed.map(key => key + ' = ?').join(', ')} WHERE id = ?`).bind(...changed.map(key => next[key]), payment.id),
+    log(db, payment.deal_id, user, `Payment edited (${inr(payment.amount)} on ${showDate(payment.paid_on)}): ` +
+      changed.map(key => key === 'note' ? 'note changed' : `${label[key]} ${show[key](payment[key])} → ${show[key](next[key])}`).join(', ')),
+  ]);
+  return reply(200, {ok: true});
+}
+
+// Everything a receipt shows: the payment, who paid, and where the project stands after it.
+async function receiptDetail(db, paymentId) {
+  const payment = await db.prepare(`SELECT p.*, i.number AS invoice_number FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id WHERE p.id = ?`).bind(paymentId).first();
+  if (!payment) return null;
+  const [deal, toDate, settings] = await Promise.all([
+    db.prepare(`SELECT * FROM (${DEALS}) WHERE id = ?`).bind(payment.deal_id).first(),
+    db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE deal_id = ? AND (paid_on < ? OR (paid_on = ? AND id <= ?))')
+      .bind(payment.deal_id, payment.paid_on, payment.paid_on, payment.id).first(),
+    readSettings(db),
+  ]);
+  const client = deal.client_id ? await db.prepare('SELECT * FROM clients WHERE id = ?').bind(deal.client_id).first() : null;
+  return {payment, deal, client, received_to_date: toDate.total, settings};
 }
 
 async function removePayment(db, data, user) {
@@ -629,7 +663,8 @@ async function invoiceDetail(db, invoiceId) {
     rows(db.prepare('SELECT id, kind, amount, paid_on, method FROM payments WHERE deal_id = ? AND invoice_id IS NULL ORDER BY paid_on, id').bind(invoice.deal_id)),
     readSettings(db),
   ]);
-  return {invoice, items, payments, deal, unapplied, settings};
+  const client = deal?.client_id ? await db.prepare('SELECT * FROM clients WHERE id = ?').bind(deal.client_id).first() : null;
+  return {invoice, items, payments, deal, client, unapplied, settings};
 }
 
 const yearNow = () => new Date(Date.now() + 330 * 60e3).getUTCFullYear();
@@ -643,18 +678,32 @@ async function createInvoice(db, data, user) {
   // Start with one line for what is still to invoice, when the agreed price is known.
   const already = await db.prepare(`SELECT COALESCE(SUM(total), 0) AS billed FROM (${INVOICES}) WHERE deal_id = ? AND status != 'void'`).bind(dealId).first();
   const remaining = deal.agreed_amount == null ? 0 : Math.max(deal.agreed_amount - already.billed, 0);
-  const terms = (await readSettings(db)).payment_terms || null;
+  // From the review step: lines, dates, terms, advances to apply, and whether to issue it now.
+  const reviewed = data.items !== undefined;
+  const items = reviewed ? invoiceItems(data.items) : [{description: deal.project_name || deal.service || 'Professional services', qty: 1, rate: remaining}];
+  const dueDate = reviewed ? day(data.due_date) : null;
+  if (dueDate && dueDate < todayIndia()) throw new Invalid();
+  const terms = reviewed ? text(1000)(data.terms) : (await readSettings(db)).payment_terms || null;
+  const issue = reviewed && data.issue === true;
+  const applyIds = reviewed && Array.isArray(data.apply) ? [...new Set(data.apply.map(id))].slice(0, 50) : [];
+  if (applyIds.length) {
+    const ok = await db.prepare(`SELECT COUNT(*) AS n FROM payments WHERE deal_id = ? AND invoice_id IS NULL AND id IN (${applyIds.map(() => '?').join(', ')})`)
+      .bind(dealId, ...applyIds).first();
+    if (ok.n !== applyIds.length) throw new Invalid();
+  }
+  if (issue && !(items.reduce((t, item) => t + item.qty * item.rate, 0) > 0)) throw new Invalid();
   for (let attempt = 0; attempt < 3; attempt++) {
     const last = await db.prepare("SELECT number FROM invoices WHERE number LIKE ? ORDER BY number DESC LIMIT 1").bind(prefix + '%').first();
     const next = (last ? Number(last.number.slice(prefix.length)) || 0 : 0) + 1 + attempt;
     const number = prefix + String(next).padStart(3, '0');
     try {
-      const row = await db.prepare("INSERT INTO invoices (deal_id, number, issue_date, status, terms) VALUES (?, ?, ?, 'draft', ?) RETURNING id")
-        .bind(dealId, number, todayIndia(), terms).first();
+      const row = await db.prepare("INSERT INTO invoices (deal_id, number, issue_date, due_date, status, terms) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+        .bind(dealId, number, todayIndia(), dueDate, issue ? 'issued' : 'draft', terms).first();
       await db.batch([
-        db.prepare('INSERT INTO invoice_items (invoice_id, description, qty, rate, sort) VALUES (?, ?, 1, ?, 1)')
-          .bind(row.id, deal.project_name || deal.service || 'Professional services', remaining),
-        log(db, dealId, user, `Draft invoice ${number} created`),
+        ...items.map((item, i) => db.prepare('INSERT INTO invoice_items (invoice_id, description, qty, rate, sort) VALUES (?, ?, ?, ?, ?)')
+          .bind(row.id, item.description, item.qty, item.rate, i + 1)),
+        ...applyIds.map(paymentId => db.prepare('UPDATE payments SET invoice_id = ? WHERE id = ? AND deal_id = ? AND invoice_id IS NULL').bind(row.id, paymentId, dealId)),
+        log(db, dealId, user, `${issue ? 'Invoice' : 'Draft invoice'} ${number} created${applyIds.length ? ` with ${plural(applyIds.length, 'earlier payment')} applied` : ''}`),
       ]);
       return reply(200, {ok: true, id: row.id});
     } catch (error) {
@@ -662,6 +711,16 @@ async function createInvoice(db, data, user) {
     }
   }
   return reply(409, {ok: false});
+}
+
+function invoiceItems(list) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 30) throw new Invalid();
+  return list.map(item => {
+    const description = text(200)(item?.description);
+    const qty = Number(item?.qty), rate = rupees(item?.rate);
+    if (!description || !Number.isInteger(qty) || qty < 1 || qty > 10000 || rate == null) throw new Invalid();
+    return {description, qty, rate};
+  });
 }
 
 async function saveInvoice(db, data, user) {
@@ -673,13 +732,7 @@ async function saveInvoice(db, data, user) {
   const dueDate = day(data.due_date);
   if (!issueDate || (dueDate && dueDate < issueDate)) throw new Invalid();
   const terms = text(1000)(data.terms);
-  if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 30) throw new Invalid();
-  const items = data.items.map(item => {
-    const description = text(200)(item?.description);
-    const qty = Number(item?.qty), rate = rupees(item?.rate);
-    if (!description || !Number.isInteger(qty) || qty < 1 || qty > 10000 || rate == null) throw new Invalid();
-    return {description, qty, rate};
-  });
+  const items = invoiceItems(data.items);
   await db.batch([
     db.prepare("UPDATE invoices SET issue_date = ?, due_date = ?, terms = ?, updated_at = datetime('now') WHERE id = ?").bind(issueDate, dueDate, terms, invoiceId),
     db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').bind(invoiceId),
@@ -816,6 +869,10 @@ export async function handleAdmin(request, env) {
           return detail ? reply(200, {ok: true, ...detail}) : reply(404, {ok: false});
         }
         case 'settings': return reply(200, {ok: true, settings: await readSettings(db)});
+        case 'receipt': {
+          const detail = await receiptDetail(db, id(url.searchParams.get('id')));
+          return detail ? reply(200, {ok: true, ...detail}) : reply(404, {ok: false});
+        }
         default: return reply(404, {ok: false});
       }
     }
@@ -828,6 +885,7 @@ export async function handleAdmin(request, env) {
       case 'create': return await createDeal(db, data, user);
       case 'note': return await addNote(db, data);
       case 'payment': return await addPayment(db, data, user);
+      case 'payment-edit': return await editPayment(db, data, user);
       case 'payment-delete': return await removePayment(db, data, user);
       case 'delete': return await deleteDeal(db, data);
       case 'client-save': return await saveClient(db, data);
