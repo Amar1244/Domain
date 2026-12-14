@@ -1,4 +1,5 @@
-// Saves project enquiries and chat leads into Cloudflare D1.
+// Saves project enquiries and chat leads into Cloudflare D1, and serves the admin API.
+import { handleAdmin } from './admin.js';
 const SERVICES = ['Website development', 'Software & Chatbots', 'AI Applications', 'AI Automations', 'Still deciding'];
 const reply = (status, body) => new Response(JSON.stringify(body), {
   status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
@@ -95,7 +96,9 @@ async function saveChatLead(request, env) {
 
 export default {
   fetch(request, env) {
-    switch (new URL(request.url).pathname) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/api/admin/')) return handleAdmin(request, env);
+    switch (path) {
       case '/api/enquiry': return saveEnquiry(request, env);
       case '/api/chat-lead': return saveChatLead(request, env);
       default: return env.ASSETS.fetch(request);

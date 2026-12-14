@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | HiNexus</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/admin/admin.css">
+<script src="/admin/admin.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+<a class="logo" href="#/"><img src="/assets/images/wordmark.png" width="600" height="146" alt="HiNexus"><span>Admin</span></a>
+<nav id="nav" aria-label="Admin">
+<a href="#/" data-route="dashboard">Dashboard</a>
+<a href="#/leads" data-route="leads">Leads <b id="unread-badge" hidden></b></a>
+<a href="#/projects" data-route="projects">Projects</a>
+<a href="#/payments" data-route="payments">Payments</a>
+<a href="#/followups" data-route="followups">Follow-ups <b id="due-badge" hidden></b></a>
+<a href="#/reports" data-route="reports">Reports</a>
+</nav>
+<p class="who" id="who"></p>
+</aside>
+<main id="view"><p class="loading">Loading…</p></main>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
