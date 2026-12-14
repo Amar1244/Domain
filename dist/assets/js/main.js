@@ -37,6 +37,11 @@ find('[name=phone]').addEventListener('input', event => {
   const clean = (box.value.trim().startsWith('+') ? '+' : '') + box.value.replace(/\D/g, '');
   if (box.value !== clean) box.value = clean;
 });
+// The server rejects a message that is only spaces, so say so before sending.
+find('[name=idea]').addEventListener('input', event => {
+  const box = event.target;
+  box.setCustomValidity(box.value && !box.value.trim() ? 'Please enter your message.' : '');
+});
 // Enquiries are saved by worker/index.js. If that fails, the visitor keeps a copy as a file.
 find('form').addEventListener('submit', async event => {
   event.preventDefault();
