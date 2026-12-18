@@ -4,7 +4,7 @@
 .cap-controls p { margin-top: .8rem; color: var(--on-dark-muted); }
 .cap-detail .cap-preview img { height: clamp(110px, 14vw, 185px); aspect-ratio: auto; object-position: 65% center; }
 .cap-detail h3 { font-size: 1.35rem; }
-.try-stage { position: relative; justify-self: center; width: 100%; max-width: 33rem; min-width: 0; overflow: hidden; border: .4rem solid transparent; border-radius: 1.35rem; background: linear-gradient(#f3ede5, #f3ede5) padding-box, linear-gradient(135deg, #ffad86, #ffe3d6 22%, #4a4d57 48%, #4a4d57 68%, #8fb4ff) border-box; box-shadow: 0 28px 60px -20px #000c, 0 0 48px -8px #ffad8645; }
+.try-stage { position: relative; justify-self: center; width: 100%; max-width: 33rem; min-width: 0; overflow: hidden; background: #fff; }
 .demo-screen { position: relative; }
 /* Beside the choices, the frame reaches further left, into the page margin on wide screens. */
 @media (min-width: 801px) { .try-stage { justify-self: stretch; width: auto; max-width: none; margin-right: clamp(0rem, 3vw, 4rem); } }
@@ -19,10 +19,9 @@
 .demo-cover[hidden], .demo-done[hidden] { display: none; }
 @media (min-width: 801px) { .demo-cover, .demo-done { display: none; } }
 .demo-cover button { min-height: 3rem; padding: .6rem 1.4rem; border: 0; border-radius: 2rem; background: var(--peach); color: var(--peach-ink); font: inherit; font-weight: 600; box-shadow: 0 .6rem 1.4rem #0006; }
-.demo-done { position: absolute; top: 0; right: 0; height: 2rem; padding: 0 1rem; border: 0; background: var(--night); color: var(--on-dark); font: 600 .8rem/1 inherit; }
-.demo-bar { display: flex; align-items: center; gap: .25rem; padding: .45rem .6rem; background: #dedbd7; color: #221e1d; }
-.demo-bar i { width: .42rem; height: .42rem; border-radius: 50%; background: #71c7ff; }
-.demo-bar span { margin-left: .6rem; font: 600 .8rem monospace; }
+.demo-bar { display: flex; align-items: center; gap: .5rem; height: 2rem; padding-inline: .8rem; background: #fff; color: #221e1d; border-bottom: 1px solid #e8e7eb; font-size: .8rem; font-weight: 600; }
+.demo-bar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.demo-done { flex: none; margin-left: auto; height: 100%; padding-inline: .5rem; border: 0; background: transparent; color: #5532ca; font: inherit; }
 .demo-screen iframe { display: block; width: 100%; height: clamp(400px, 60vh, 540px); border: 0; background: #faf9f5; }
 @media (max-width: 800px) {
   .systems .system-grid { grid-template-columns: minmax(0, 1fr); }
